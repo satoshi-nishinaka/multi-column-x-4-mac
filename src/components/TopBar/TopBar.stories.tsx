@@ -165,6 +165,20 @@ export const Default: Story = {
   },
 };
 
+export const MacShortcutLabels: Story = {
+  name: "macOS ではツールチップのショートカットが ⌘ 表記になる",
+  args: { isMac: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTitle("ツイートを作成 (⌘T)")).toBeInTheDocument();
+    await expect(canvas.getByTitle("アカウント管理 (⌘⇧A)")).toBeInTheDocument();
+    await expect(canvas.getByTitle("アプリ設定 (⌘,)")).toBeInTheDocument();
+    await expect(
+      canvas.getByTitle("ツールバーを展開 (⌘B)"),
+    ).toBeInTheDocument();
+  },
+};
+
 export const ReloadAllDisabled: Story = {
   name: "全カラム更新の受付停止中はボタンが押せない",
   args: { reloadAllDisabled: true },

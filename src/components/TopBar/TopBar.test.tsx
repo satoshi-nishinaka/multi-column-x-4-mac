@@ -905,3 +905,50 @@ describe("TopBar 表示言語", () => {
     expect(onAutoReloadPausePopoverOpenChange).toHaveBeenCalledWith(true);
   });
 });
+
+describe("TopBar（macOS の表記）", () => {
+  it("ツールバーの各ボタンのツールチップが ⌘ 表記になる", () => {
+    render(<TopBar {...defaultProps} isMac />);
+    for (const title of [
+      "ツイートを作成 (⌘T)",
+      "URLをポップアップで開く (⌘L)",
+      "カラムを追加 (⌘N)",
+      "アカウント管理 (⌘⇧A)",
+      "アプリ設定 (⌘,)",
+      "ツールバーを展開 (⌘B)",
+    ]) {
+      expect(screen.getByTitle(title)).toBeInTheDocument();
+    }
+  });
+
+  it("展開時の折りたたみのツールチップが ⌘ 表記になる", () => {
+    render(<TopBar {...defaultProps} isMac expanded />);
+    expect(
+      screen.getByTitle("ツールバーを折りたたむ (⌘B)"),
+    ).toBeInTheDocument();
+  });
+
+  it("カラムグループのツールチップが ⌘ 表記になる", () => {
+    const labeled: Column = { ...col1, label: "マイホーム" };
+    render(<TopBar {...defaultProps} columns={[labeled]} isMac />);
+    expect(screen.getByTitle("マイホーム (⌘1)")).toBeInTheDocument();
+  });
+
+  it("英語表示でも ⌘ 表記になる", async () => {
+    await i18n.changeLanguage("en");
+    try {
+      render(<TopBar {...defaultProps} isMac />);
+      expect(screen.getByTitle("Compose post (⌘T)")).toBeInTheDocument();
+      expect(screen.getByTitle("Manage accounts (⌘⇧A)")).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("ja");
+    }
+  });
+
+  it("macOS 以外では Ctrl 表記のままになる", () => {
+    const labeled: Column = { ...col1, label: "マイホーム" };
+    render(<TopBar {...defaultProps} columns={[labeled]} isMac={false} />);
+    expect(screen.getByTitle("ツイートを作成 (Ctrl+T)")).toBeInTheDocument();
+    expect(screen.getByTitle("マイホーム (Ctrl+1)")).toBeInTheDocument();
+  });
+});

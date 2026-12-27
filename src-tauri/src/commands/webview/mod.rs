@@ -1,6 +1,7 @@
 //! WebView 関連の Tauri コマンド。
 //! カラム / ポップアップ / コンポーズはサブモジュールに分割し、
 //! lib.rs の generate_handler! からは従来どおり commands::webview::xxx で参照できるよう再エクスポートする。
+pub(crate) mod account_windows;
 #[cfg(not(target_os = "android"))]
 mod builder;
 mod column;
@@ -10,6 +11,7 @@ pub(crate) mod external_link;
 mod popup;
 #[cfg(desktop)]
 pub(crate) mod popup_bounds;
+pub(crate) mod profile_id;
 
 pub use column::*;
 pub use compose::*;
@@ -391,6 +393,40 @@ pub async fn report_keyboard_shortcut(app: AppHandle, key: String) -> Result<(),
         .map_err(|e| e.to_string())
 }
 
+/// report_column_focus が未読バッジを消す対象のカラム ID を決める（純粋関数）。
+/// 呼び出し元 WebView 自身のラベルだけから引くため、他のカラムを名乗ることはできない。
+/// 対象になるのは、`column-` 接頭辞で registry に登録済みの外部サイトでないカラムだけ
+/// （ポップアップ・投稿ウィンドウ・メイン・未登録・外部サイトカラムは None）。
+fn column_focus_report_target(registry: &WebviewRegistry, caller_label: &str) -> Option<String> {
+    if !caller_label.starts_with(crate::ipc_constants::labels::COLUMN_PREFIX) {
+        return None;
+    }
+    if registry.is_external(caller_label) {
+        return None;
+    }
+    registry.get_column_id(caller_label).map(str::to_string)
+}
+
+/// macOS のカラムの X ページがフォーカスを得たことを受け、そのカラムの未読バッジを消すイベントを emit する。
+/// Windows / Linux は OS のフォーカスイベントから同じイベントを出すため、inject はこれを呼ばない。
+///
+/// セキュリティ（呼び出し元の検証）: column-webview.json は popup- / compose- / main にも適用されるため、
+/// カラム ID を引数で受け取らない。`caller.label()`（実際の送信元）から registry で引き、
+/// column- 接頭辞で登録済みかつ外部サイトでないカラムのときだけ emit する。それ以外は何もしない（Ok）。
+#[tauri::command]
+pub async fn report_column_focus(caller: tauri::Webview, app: AppHandle) -> Result<(), String> {
+    let target = {
+        let state = app.state::<AppState>();
+        let registry = state.registry.lock().expect("registry mutex poisoned");
+        column_focus_report_target(&registry, caller.label())
+    };
+    if let Some(column_id) = target {
+        app.emit(events::COLUMN_WEBVIEW_FOCUSED, column_id)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// モバイルスワイプバーのネイティブオーバーレイ状態（表示/位置/高さ/透過度/テーマ）を更新する。
 /// Android 以外は no-op（デスクトップはネイティブオーバーレイを持たない）。
 /// darkTheme は JS 側 camelCase キーに合わせるため non_snake_case を許容する（全ターゲット共通）。
@@ -527,6 +563,72 @@ mod tests {
             None,
         );
         assert!(payload["accountId"].is_null());
+    }
+
+    fn registry_with_columns() -> WebviewRegistry {
+        let mut registry = WebviewRegistry {
+            entries: HashMap::new(),
+        };
+        registry.register(
+            "column-a".to_string(),
+            "col-a".to_string(),
+            "acc-1".to_string(),
+            "/d/a".to_string(),
+        );
+        registry.register(
+            "column-b".to_string(),
+            "col-b".to_string(),
+            "acc-1".to_string(),
+            "/d/b".to_string(),
+        );
+        registry.register(
+            "column-ext".to_string(),
+            "col-ext".to_string(),
+            String::new(),
+            "/d/ext".to_string(),
+        );
+        registry.mark_external("column-ext");
+        registry
+    }
+
+    #[test]
+    fn フォーカス通知はカラムの呼び出し元自身のカラムidだけを返す() {
+        let registry = registry_with_columns();
+        assert_eq!(
+            column_focus_report_target(&registry, "column-a"),
+            Some("col-a".to_string())
+        );
+        assert_eq!(
+            column_focus_report_target(&registry, "column-b"),
+            Some("col-b".to_string())
+        );
+    }
+
+    #[test]
+    fn フォーカス通知はポップアップと投稿ウィンドウとメインでは対象なしになる() {
+        let mut registry = registry_with_columns();
+        // 万一 registry に載っていても、column- 接頭辞でなければ対象にしない
+        registry.register(
+            "popup-1".to_string(),
+            "col-a".to_string(),
+            "acc-1".to_string(),
+            "/d/a".to_string(),
+        );
+        for label in ["popup-1", "compose-1", "main", "add-account-1"] {
+            assert_eq!(column_focus_report_target(&registry, label), None);
+        }
+    }
+
+    #[test]
+    fn フォーカス通知は未登録のカラムラベルでは対象なしになる() {
+        let registry = registry_with_columns();
+        assert_eq!(column_focus_report_target(&registry, "column-zzz"), None);
+    }
+
+    #[test]
+    fn フォーカス通知は外部サイトカラムでは対象なしになる() {
+        let registry = registry_with_columns();
+        assert_eq!(column_focus_report_target(&registry, "column-ext"), None);
     }
 
     fn new_registry_for_resolve_test() -> WebviewRegistry {
@@ -844,6 +946,86 @@ mod tests {
         }
     }
 
+    const MACOS_CFG: &str = "#[cfg(target_os = \"macos\")]";
+
+    /// 指定した呼び出しを含む行の直前行が macOS 限定の cfg であること。
+    fn assert_macos_only_calls(name: &str, code: &str, call: &str, expected: usize) {
+        let lines: Vec<&str> = code.lines().map(str::trim).collect();
+        let hits: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.contains(call))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(
+            hits.len(),
+            expected,
+            "{name}: `{call}` の出現数が想定と異なる"
+        );
+        for i in hits {
+            // 文が複数行に分かれていても、直前の cfg 行までさかのぼって確認する
+            let mut j = i;
+            while j > 0 && !lines[j].starts_with("let ") && !lines[j].starts_with("pub(crate) fn ")
+            {
+                j -= 1;
+            }
+            assert!(
+                j > 0 && lines[j - 1] == MACOS_CFG,
+                "{name}: `{call}` が macOS 限定になっていない（{} 行目付近）",
+                i + 1
+            );
+        }
+    }
+
+    #[test]
+    fn data_directoryを使う全webviewがmacosのログイン領域の付与を通る() {
+        // ヘルパー本体（ポップアップ / コンポーズ / カラム）
+        let builder = production_code(include_str!("builder.rs"));
+        assert_eq!(builder_count(&builder), 2);
+        assert_macos_only_calls("builder.rs", &builder, "apply_macos_profile_window(", 1);
+        assert_macos_only_calls("builder.rs", &builder, "apply_macos_profile_webview(", 1);
+        assert_macos_only_calls("builder.rs", &builder, "profile_id_for_path(", 2);
+        // ログイン画面と再認証のログイン画面は account.rs で直接生成する（Windows / Linux の挙動は変えない）
+        let account = production_code(include_str!("../account.rs"));
+        assert_eq!(builder_count(&account), 2);
+        assert_macos_only_calls("account.rs", &account, "apply_macos_profile_window(", 2);
+        assert_macos_only_calls("account.rs", &account, "profile_id_for_path(", 2);
+        for forbidden in ["new_window_handler", "disable_drag_drop_handler"] {
+            assert_eq!(
+                account.matches(forbidden).count(),
+                0,
+                "account.rs: ログイン窓の挙動を変えないため `{forbidden}` は付けない"
+            );
+        }
+    }
+
+    #[test]
+    fn profile_identifierとincognitoはmacos限定の関数の中にしかない() {
+        let sources = [
+            ("builder.rs", include_str!("builder.rs")),
+            ("column.rs", include_str!("column.rs")),
+            ("popup.rs", include_str!("popup.rs")),
+            ("compose.rs", include_str!("compose.rs")),
+            ("../account.rs", include_str!("../account.rs")),
+            (
+                "media_preview/window.rs",
+                include_str!("../media_preview/window.rs"),
+            ),
+            ("extensions/mod.rs", include_str!("../extensions/mod.rs")),
+        ];
+        for (name, source) in sources {
+            let code = production_code(source);
+            assert_eq!(
+                code.matches("profile_identifier(").count(),
+                0,
+                "{name}: `profile_identifier` は profile_id.rs の macOS 限定関数だけで呼ぶ"
+            );
+        }
+        let code = production_code(include_str!("profile_id.rs"));
+        assert_macos_only_calls("profile_id.rs", &code, ".profile_identifier(", 2);
+        assert_macos_only_calls("profile_id.rs", &code, ".incognito(true)", 2);
+    }
+
     /// デスクトップ版のコマンド本体（次のコマンド定義の手前まで）を返す。
     fn desktop_command_body(code: &str, name: &str) -> String {
         let marker = format!("pub async fn {name}(");
@@ -919,7 +1101,7 @@ mod tests {
             .expect("reconcile_webview の呼び出しが無い");
         let before = &desktop_fn[..sync_start];
         let register = before
-            .rfind("registry.register(")
+            .rfind("register_column(")
             .expect("レジストリ登録が無い");
         let guard = before
             .rfind("#[cfg(windows)]")

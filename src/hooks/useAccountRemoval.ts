@@ -73,7 +73,17 @@ export function useAccountRemoval({
     // 2. store からもカラムを削除する（状態変更のみ。WebView破棄は上で完了済み）。
     removeColumnsByAccount(pending.id);
 
-    // 3. 保存先データフォルダを削除する。失敗しても致命的にはせず、
+    // 3. 対象アカウントのポップアップと常駐の投稿ウィンドウを閉じる（macOS のみ。Rust 側で他 OS は何もしない）。
+    //    ログイン領域は使用中だと削除できないため、削除の前に行う。失敗しても削除は続ける。
+    try {
+      await invoke(IPC_COMMANDS.CLOSE_ACCOUNT_WINDOWS, {
+        dataDirectory: pending.dataDirectory,
+      });
+    } catch (e) {
+      logError("confirmRemoval:closeAccountWindows")(e);
+    }
+
+    // 4. 保存先データフォルダを削除する。失敗しても致命的にはせず、
     //    再実行対象として記録した上でアカウント自体は削除する。
     try {
       await invoke(IPC_COMMANDS.DELETE_ACCOUNT_DATA, {

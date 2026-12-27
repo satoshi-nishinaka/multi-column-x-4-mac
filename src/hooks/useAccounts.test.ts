@@ -1751,3 +1751,166 @@ describe("useAccounts 表示言語", () => {
     expect(containsJapanese(`${notice?.title}${notice?.message}`)).toBe(false);
   });
 });
+
+describe("useAccounts アカウント削除時の独立ウィンドウの処理", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("アカウントを削除するとそのアカウントのウィンドウを閉じてから保存先を削除する", async () => {
+    useAppStore.setState({
+      accounts: [makeReauthAccount("123")],
+      columns: [],
+      isMobile: false,
+    });
+    const calls: string[] = [];
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      calls.push(cmd);
+      if (cmd === "close_account_windows") {
+        expect(args).toEqual({ dataDirectory: OLD_DATA_DIRECTORY });
+      }
+      return undefined;
+    });
+    const { result } = renderHook(() => useAccounts());
+
+    act(() => {
+      result.current.removeAccount("acc-1");
+    });
+    await act(async () => {
+      await result.current.confirmRemoval();
+    });
+
+    expect(calls).toContain("close_account_windows");
+    expect(calls.indexOf("close_account_windows")).toBeLessThan(
+      calls.indexOf("delete_account_data"),
+    );
+  });
+
+  it("ウィンドウを閉じる処理が失敗しても保存先の削除は続ける", async () => {
+    useAppStore.setState({
+      accounts: [makeReauthAccount("123")],
+      columns: [],
+      isMobile: false,
+    });
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "close_account_windows") throw new Error("失敗");
+      return undefined;
+    });
+    const { result } = renderHook(() => useAccounts());
+
+    act(() => {
+      result.current.removeAccount("acc-1");
+    });
+    await act(async () => {
+      await result.current.confirmRemoval();
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith("delete_account_data", {
+      dataDirectory: OLD_DATA_DIRECTORY,
+    });
+    expect(useAppStore.getState().accounts).toHaveLength(0);
+  });
+});
+
+describe("useAccounts 再認証の結果ごとの削除（ログイン画面を閉じた後に消す）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // close_window の完了を制御し、閉じる前に削除が始まらないことを確認する
+  async function runReauth(
+    xUserId: string | null,
+    notifiedUserId: string | null,
+  ) {
+    useAppStore.setState({
+      accounts: [makeReauthAccount(xUserId ?? "123")],
+      isMobile: false,
+    });
+    const close = createDeferred<void>();
+    const calls: string[] = [];
+    mockInvoke.mockImplementation(async (cmd) => {
+      calls.push(cmd);
+      if (cmd === "reauth_account_window") return reauthWindowResult;
+      if (cmd === "close_window") return close.promise;
+      return undefined;
+    });
+    const mockReload = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAccounts(mockReload));
+    let reauthPromise: Promise<void> = Promise.resolve();
+    await act(async () => {
+      reauthPromise = result.current.startReauth("acc-1");
+      await flushMicrotasks();
+      fireListenEvent(IPC_EVENTS.ACCOUNT_REAUTH_COMPLETE, {
+        accountId: "acc-1",
+        xUserId: notifiedUserId,
+        newDataDirectory: NEW_DATA_DIRECTORY,
+      });
+      await flushMicrotasks();
+    });
+    return { close, calls, reauthPromise };
+  }
+
+  it.each([
+    ["失敗", null],
+    ["不一致", "999"],
+  ])(
+    "再認証が%sで終わるとログイン画面を閉じた後に新しいセッションを削除する",
+    async (_name, notifiedUserId) => {
+      const { close, calls, reauthPromise } = await runReauth(
+        "123",
+        notifiedUserId,
+      );
+      expect(calls).toContain("close_window");
+      expect(calls).not.toContain("delete_account_data");
+      await act(async () => {
+        close.resolve();
+        await reauthPromise;
+      });
+      expect(mockInvoke).toHaveBeenCalledWith("delete_account_data", {
+        dataDirectory: NEW_DATA_DIRECTORY,
+      });
+      expect(calls.indexOf("close_window")).toBeLessThan(
+        calls.indexOf("delete_account_data"),
+      );
+    },
+  );
+
+  it("再認証が成功するとログイン画面を閉じた後に古いセッションを削除する", async () => {
+    const { close, calls, reauthPromise } = await runReauth("123", "123");
+    expect(calls).not.toContain("delete_account_data");
+    await act(async () => {
+      close.resolve();
+      await reauthPromise;
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("delete_account_data", {
+      dataDirectory: OLD_DATA_DIRECTORY,
+    });
+    expect(calls.indexOf("close_window")).toBeLessThan(
+      calls.indexOf("delete_account_data"),
+    );
+  });
+
+  it("再認証をキャンセルすると新しいセッションを削除し古いセッションは残す", async () => {
+    useAppStore.setState({
+      accounts: [makeReauthAccount("123")],
+      isMobile: false,
+    });
+    mockInvoke.mockImplementation(async (cmd) =>
+      cmd === "reauth_account_window" ? reauthWindowResult : undefined,
+    );
+    const { result } = renderHook(() => useAccounts(vi.fn()));
+    let reauthPromise: Promise<void> = Promise.resolve();
+    await act(async () => {
+      reauthPromise = result.current.startReauth("acc-1");
+      await flushMicrotasks();
+      fireDestroyedEvent("reauth-acc-1");
+      await reauthPromise;
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("delete_account_data", {
+      dataDirectory: NEW_DATA_DIRECTORY,
+    });
+    expect(mockInvoke).not.toHaveBeenCalledWith("delete_account_data", {
+      dataDirectory: OLD_DATA_DIRECTORY,
+    });
+  });
+});

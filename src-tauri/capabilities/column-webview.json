@@ -26,6 +26,7 @@
     "allow-report-api-rate-limit",
     "allow-report-timeline-response",
     "allow-report-keyboard-shortcut",
+    "allow-report-column-focus",
     "allow-download-video",
     "allow-show-media-preview",
     "allow-close-media-preview",

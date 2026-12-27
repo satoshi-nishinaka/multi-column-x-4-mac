@@ -114,6 +114,8 @@ interface AboutAppSectionProps {
   updateChecking: boolean;
   updateManualResult: "idle" | "none" | "error";
   onCheckUpdate: () => void;
+  /** macOS は自動更新に対応しないため、確認ボタンの代わりに再ビルドの案内を出す */
+  isMac?: boolean;
 }
 
 /** 「アプリ情報」セクション（現在のバージョン・リリースページへのリンク・更新の確認） */
@@ -122,6 +124,7 @@ export const AboutAppSection: React.FC<AboutAppSectionProps> = ({
   updateChecking,
   updateManualResult,
   onCheckUpdate,
+  isMac = false,
 }) => {
   const { t } = useTranslation();
   const resultRef = useRef<HTMLParagraphElement>(null);
@@ -151,16 +154,20 @@ export const AboutAppSection: React.FC<AboutAppSectionProps> = ({
           {t("settings:info.app.releases")}
         </a>
       </p>
-      <button
-        type="button"
-        className={styles.applyAllBtn}
-        onClick={onCheckUpdate}
-        disabled={updateChecking}
-      >
-        {updateChecking
-          ? t("settings:info.app.checking")
-          : t("settings:info.app.check")}
-      </button>
+      {isMac ? (
+        <p className={styles.hint}>{t("settings:info.app.macNoAutoUpdate")}</p>
+      ) : (
+        <button
+          type="button"
+          className={styles.applyAllBtn}
+          onClick={onCheckUpdate}
+          disabled={updateChecking}
+        >
+          {updateChecking
+            ? t("settings:info.app.checking")
+            : t("settings:info.app.check")}
+        </button>
+      )}
       {updateManualResult === "none" && (
         <p
           ref={resultRef}

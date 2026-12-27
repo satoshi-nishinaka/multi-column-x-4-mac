@@ -24,6 +24,7 @@ import {
   type ColumnGroup,
   sortByOrder,
 } from "@/lib/columnOrder";
+import { formatPrimaryShortcut } from "@/lib/formatShortcut";
 import type { Account, Column } from "@/types";
 import CloseIcon from "../../assets/icons/close.svg?react";
 import { columnDisplayName, getColumnIcon } from "./columnDisplay";
@@ -38,10 +39,12 @@ const DRAG_ACTIVATION_DISTANCE = 8;
 
 interface ColumnEntryProps {
   column: Column;
-  /** order 昇順での位置。Ctrl+1〜9 のジャンプ先と一致させるためタイトルに使う */
+  /** order 昇順での位置。主修飾キー+1〜9 のジャンプ先と一致させるためタイトルに使う */
   orderIndex: number;
   accounts: Account[];
   variant: ColumnListVariant;
+  /** macOS のとき ⌘ 表記にする */
+  isMac: boolean;
   onJumpToColumn: (columnId: string) => void;
   onClose: (columnId: string) => void;
 }
@@ -51,12 +54,16 @@ const ColumnEntry: React.FC<ColumnEntryProps> = ({
   orderIndex,
   accounts,
   variant,
+  isMac,
   onJumpToColumn,
   onClose,
 }) => {
   const { t } = useTranslation();
   const name = columnDisplayName(column, accounts, t);
-  const title = orderIndex < 9 ? `${name} (Ctrl+${orderIndex + 1})` : name;
+  const title =
+    orderIndex < 9
+      ? `${name} (${formatPrimaryShortcut(String(orderIndex + 1), isMac)})`
+      : name;
 
   if (variant === "collapsed") {
     return (
@@ -101,6 +108,8 @@ interface SortableGroupProps {
   orderIndexById: Map<string, number>;
   accounts: Account[];
   variant: ColumnListVariant;
+  /** macOS のとき ⌘ 表記にする */
+  isMac: boolean;
   onJumpToColumn: (columnId: string) => void;
   onClose: (columnId: string) => void;
 }
@@ -110,6 +119,7 @@ const SortableGroup: React.FC<SortableGroupProps> = ({
   orderIndexById,
   accounts,
   variant,
+  isMac,
   onJumpToColumn,
   onClose,
 }) => {
@@ -138,6 +148,7 @@ const SortableGroup: React.FC<SortableGroupProps> = ({
           orderIndex={orderIndexById.get(column.id)!}
           accounts={accounts}
           variant={variant}
+          isMac={isMac}
           onJumpToColumn={onJumpToColumn}
           onClose={onClose}
         />
@@ -153,6 +164,7 @@ interface SortableColumnGroupsProps {
   onJumpToColumn: (columnId: string) => void;
   onClose: (columnId: string) => void;
   onReorderColumnGroup: (fromIdx: number, toIdx: number) => void;
+  isMac: boolean;
 }
 
 /**
@@ -166,6 +178,7 @@ export const SortableColumnGroups: React.FC<SortableColumnGroupsProps> = ({
   onJumpToColumn,
   onClose,
   onReorderColumnGroup,
+  isMac,
 }) => {
   const sensors = useSensors(
     // 一定距離動かすまでドラッグ開始しない → 通常のクリックと競合しない
@@ -206,6 +219,7 @@ export const SortableColumnGroups: React.FC<SortableColumnGroupsProps> = ({
             orderIndexById={orderIndexById}
             accounts={accounts}
             variant={variant}
+            isMac={isMac}
             onJumpToColumn={onJumpToColumn}
             onClose={onClose}
           />
@@ -218,6 +232,7 @@ export const SortableColumnGroups: React.FC<SortableColumnGroupsProps> = ({
           orderIndex={orderIndexById.get(column.id)!}
           accounts={accounts}
           variant={variant}
+          isMac={isMac}
           onJumpToColumn={onJumpToColumn}
           onClose={onClose}
         />

@@ -351,6 +351,8 @@ declare global {
       addEndSpace: boolean,
     ) => () => void;
     __mcxLang?: string;
+    /** macOS のとき Rust が true を埋め込む。未定義は macOS 以外。 */
+    __mcxIsMac?: boolean;
     __mcxI18n?: McxI18n;
     /** ポップアップの起動スクリプトが拡大表示を有効にする目印。 */
     __mcxMediaPreviewEnabled?: boolean;

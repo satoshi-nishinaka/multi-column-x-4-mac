@@ -7,7 +7,7 @@ description: Looking for a TweetDeck alternative or replacement? A TweetDeck-sty
 
 Multi Column X is an app for browsing Twitter/X in a TweetDeck-style layout. It may also work as an alternative to TweetDeck.
 It lets you display multiple accounts and multiple columns (timelines) side by side at the same time.
-It runs on Windows / Linux desktops and on Android (see [Supported Environments and Features](./environments) for the features available in each environment).
+It runs on Windows / Linux / macOS desktops (macOS is build-from-source only) and on Android (see [Supported Environments and Features](./environments) for the features available in each environment).
 
 > This guide is for people who use the app. For building from source and development, see [README.en.md](https://github.com/natsuyasai/multi-column-x/blob/main/README.en.md).
 

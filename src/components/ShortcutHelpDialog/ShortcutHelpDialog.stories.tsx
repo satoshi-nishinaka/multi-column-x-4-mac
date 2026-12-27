@@ -248,6 +248,18 @@ export const AndroidTapTargets: Story = {
   },
 };
 
+export const MacShortcutLabels: Story = {
+  name: "macOS ではCtrlを使うショートカットがすべて ⌘ 表記で表示される",
+  args: { isMac: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const keys of ["⌘T", "⌘L", "⌘N", "⌘⇧A", "⌘,", "⌘B", "⌘1〜9"]) {
+      await expect(canvas.getByText(keys)).toBeInTheDocument();
+    }
+    await expect(canvas.queryByText(/Ctrl/)).toBeNull();
+  },
+};
+
 export const KeyboardFocusShowsRing: Story = {
   name: "キーボードでフォーカスしたボタンにはフォーカスリングが出る",
   play: async ({ canvasElement }) => {

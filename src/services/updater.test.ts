@@ -16,6 +16,28 @@ vi.mock("../lib/githubRelease", () => ({
 
 const DUMMY_SHA256 = "0123456789abcdef".repeat(4);
 
+describe("macOS の updater", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("macOS では起動時に更新を確認しない", async () => {
+    const u = createUpdater(false, true);
+    expect(await u.check()).toBeNull();
+    expect(check).not.toHaveBeenCalled();
+    expect(fetchLatestRelease).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("macOS 以外では更新の確認が現状どおり行われる", async () => {
+    vi.mocked(check).mockResolvedValue(null as never);
+    await createUpdater(false, false).check();
+    expect(check).toHaveBeenCalledOnce();
+    vi.mocked(getVersion).mockResolvedValue("1.0.0");
+    vi.mocked(fetchLatestRelease).mockResolvedValue(null);
+    await createUpdater(true, false).check();
+    expect(fetchLatestRelease).toHaveBeenCalledOnce();
+  });
+});
+
 describe("desktop updater", () => {
   beforeEach(() => vi.clearAllMocks());
 

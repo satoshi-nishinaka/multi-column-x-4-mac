@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { formatPrimaryShortcut } from "@/lib/formatShortcut";
 import { joinClassNames } from "@/lib/joinClassNames";
 import LinkIcon from "../../assets/icons/link.svg?react";
 import PencilIcon from "../../assets/icons/pencil.svg?react";
@@ -53,6 +54,23 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
   </button>
 );
 
+/** ショートカット付きのツールチップ。macOS は ⌘ 表記にする */
+function useShortcutTitles(isMac: boolean) {
+  const { t } = useTranslation();
+  const shortcut = (key: string, shift = false) => ({
+    shortcut: formatPrimaryShortcut(key, isMac, shift),
+  });
+  return {
+    compose: t("topbar:compose.title", shortcut("T")),
+    linkPopup: t("topbar:linkPopup.title", shortcut("L")),
+    addColumn: t("topbar:addColumn.title", shortcut("N")),
+    accounts: t("topbar:accounts.title", shortcut("A", true)),
+    settings: t("topbar:settings.title", shortcut(",")),
+    collapse: t("topbar:collapse", shortcut("B")),
+    expand: t("topbar:expand", shortcut("B")),
+  };
+}
+
 interface TopBarProps {
   columns: Column[];
   accounts: Account[];
@@ -73,6 +91,8 @@ interface TopBarProps {
   apiRateLimits: Record<string, Record<string, ApiRateLimitBucket>>;
   onApiRateLimitPopoverOpenChange: (isOpen: boolean) => void;
   onAutoReloadPausePopoverOpenChange: (isOpen: boolean) => void;
+  /** macOS のとき、ツールチップのショートカットを ⌘ 表記にする */
+  isMac?: boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -94,8 +114,22 @@ export const TopBar: React.FC<TopBarProps> = ({
   apiRateLimits,
   onApiRateLimitPopoverOpenChange,
   onAutoReloadPausePopoverOpenChange,
+  isMac = false,
 }) => {
   const { t } = useTranslation();
+  const titles = useShortcutTitles(isMac);
+  const columnGroups = (variant: "collapsed" | "expanded") => (
+    <SortableColumnGroups
+      variant={variant}
+      columns={columns}
+      accounts={accounts}
+      onJumpToColumn={onJumpToColumn}
+      onClose={onClose}
+      onReorderColumnGroup={onReorderColumnGroup}
+      isMac={isMac}
+    />
+  );
+  const toggleLabel = expanded ? titles.collapse : titles.expand;
   return (
     <nav
       className={joinClassNames(styles.topbar, expanded && styles.expanded)}
@@ -107,7 +141,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             baseClassName={styles.composeBtn}
             expanded={expanded}
             onClick={onComposeTweet}
-            title={t("topbar:compose.title")}
+            title={titles.compose}
             Icon={PencilIcon}
             iconTestId="icon-pencil"
             label={t("topbar:compose.label")}
@@ -116,7 +150,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             baseClassName={styles.btn}
             expanded={expanded}
             onClick={onOpenLinkPopup}
-            title={t("topbar:linkPopup.title")}
+            title={titles.linkPopup}
             Icon={LinkIcon}
             iconTestId="icon-link"
             label={t("topbar:linkPopup.label")}
@@ -125,7 +159,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             baseClassName={styles.btn}
             expanded={expanded}
             onClick={onAddColumn}
-            title={t("topbar:addColumn.title")}
+            title={titles.addColumn}
             Icon={PlusIcon}
             iconTestId="icon-plus"
             label={t("topbar:addColumn.label")}
@@ -134,7 +168,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             baseClassName={styles.btn}
             expanded={expanded}
             onClick={onAccountManager}
-            title={t("topbar:accounts.title")}
+            title={titles.accounts}
             Icon={PersonIcon}
             iconTestId="icon-person"
             label={t("topbar:accounts.label")}
@@ -143,7 +177,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             baseClassName={styles.btn}
             expanded={expanded}
             onClick={onAppSettings}
-            title={t("topbar:settings.title")}
+            title={titles.settings}
             Icon={SettingsIcon}
             iconTestId="icon-settings"
             label={t("topbar:settings.label")}
@@ -183,14 +217,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               role="group"
               aria-label={t("topbar:columnListLabel")}
             >
-              <SortableColumnGroups
-                variant="collapsed"
-                columns={columns}
-                accounts={accounts}
-                onJumpToColumn={onJumpToColumn}
-                onClose={onClose}
-                onReorderColumnGroup={onReorderColumnGroup}
-              />
+              {columnGroups("collapsed")}
             </div>
           </>
         )}
@@ -201,9 +228,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className={styles.toggleBtn}
           onClick={onToggleExpand}
-          aria-label={expanded ? t("topbar:collapse") : t("topbar:expand")}
+          aria-label={toggleLabel}
           aria-expanded={expanded}
-          title={expanded ? t("topbar:collapse") : t("topbar:expand")}
+          title={toggleLabel}
         >
           {expanded ? "▲" : "▼"}
         </button>
@@ -216,14 +243,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           role="group"
           aria-label={t("topbar:columnListLabel")}
         >
-          <SortableColumnGroups
-            variant="expanded"
-            columns={columns}
-            accounts={accounts}
-            onJumpToColumn={onJumpToColumn}
-            onClose={onClose}
-            onReorderColumnGroup={onReorderColumnGroup}
-          />
+          {columnGroups("expanded")}
         </div>
       )}
     </nav>

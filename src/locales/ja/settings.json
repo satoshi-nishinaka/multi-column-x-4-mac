@@ -297,7 +297,8 @@
       "checking": "確認中...",
       "check": "更新を確認",
       "upToDate": "最新のバージョンです",
-      "checkFailed": "更新の確認に失敗しました"
+      "checkFailed": "更新の確認に失敗しました",
+      "macNoAutoUpdate": "macOS 版は自動更新に対応していません。ソースから再ビルドして更新してください。"
     },
     "guide": {
       "title": "ヘルプ",

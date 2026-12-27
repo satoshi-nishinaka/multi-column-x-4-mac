@@ -1,5 +1,5 @@
 ---
-description: "フェーズ6の後、integration-test.md の手動テスト項目のうちエージェントが自律実施できるものを実機（Windows の CDP / Android エミュレータ / Linux の WebKit インスペクタ）で実施し、結果を記録する"
+description: "フェーズ6の後、integration-test.md の手動テスト項目のうちエージェントが自律実施できるものを実機（Windows の CDP / Android エミュレータ / Linux の WebKit インスペクタ / macOS の Safari Web インスペクタ）で実施し、結果を記録する"
 user-invocable: true
 argument-hint: "対象の integration-test.md のパス（省略時は現在のブランチの tmp/plans/*/integration-test.md）"
 ---
@@ -111,6 +111,17 @@ CLAUDE.md の規則どおり、実機操作は判断を伴うため **`model: so
 - 後片付け（データ・端末設定の復元）をせずに報告すること
 - 実施していない項目に OK を書くこと、根拠のない OK を書くこと
 - 証拠や退避データをリポジトリ内に置く・コミットすること
+
+## macOS
+
+Apple M3 / macOS 26 で、スクリプトの構文と副作用の無い `mac-appdata.sh path` だけを確かめた。**アプリの起動を伴うスクリプト（`mac-launch.sh` / `mac-window.sh` / `mac-shot.sh` / `mac-closewait.sh`）は未実行**（起動すると X へアクセスするため）。初回の使用時に結果を確かめ、直す。引数・前提・落とし穴は `reference.md` の「macOS スクリプト」を参照。macOS の仕様・未確認事項は `docs/development/macos-notes.md`。
+
+- **自動化できる**: 起動（PID 取得）、`osascript` による主窓の位置・サイズ・前面化・閉じる、`screencapture` による主窓の切り出し、`settings.json` の退避と比較。
+- **自動化しにくい**: WKWebView には CDP が無い。DOM の読み取り・操作は Safari の Web インスペクタ（GUI）になり、`wk.cjs` のような CLI は無い（`wk.cjs` は WebKitGTK のリモートインスペクタ用で macOS では使えない）。DOM を必要とする項目は「未実施（人間が実施）」か `Mac: OK（一部。〇〇のみ確認）` とする。
+- **合成キー入力・マウス入力は使わない**（Linux と同じ理由。`osascript` の `keystroke` は前面のアプリに入る）。窓操作は System Events の窓プロパティ（`position` / `size` / 閉じるボタン）に限る。
+- アクセシビリティ（System Events）と画面収録（`screencapture`）の許可は OS の設定で、エージェントは変えない。無ければユーザーに許可を依頼する。
+- ログイン領域（WKWebsiteDataStore）は `settings.json` の退避に含まれない。アカウント削除・再認証など、領域を消す操作を伴う項目は、実アカウントのログインが失われうるため事前にユーザーに確認する。
+- 結果は `Mac: OK（根拠）` の書式で書く。
 
 ## Linux
 

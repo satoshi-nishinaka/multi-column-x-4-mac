@@ -76,6 +76,21 @@ fn resolve_url(column: &ColumnData) -> String {
     }
 }
 
+/// 作成したカラムの WebView を registry に登録する（外部サイトカラムは印を付ける）。
+fn register_column(app: &AppHandle, label: String, args: &CreateWebviewArgs) {
+    let state = app.state::<AppState>();
+    let mut registry = state.registry.lock().expect("registry mutex poisoned");
+    registry.register(
+        label.clone(),
+        args.column.id.clone(),
+        args.column.account_id.clone(),
+        args.data_directory.clone(),
+    );
+    if args.column.page_type == "external" {
+        registry.mark_external(&label);
+    }
+}
+
 #[derive(serde::Deserialize)]
 pub struct CreateWebviewArgs {
     pub column: ColumnData,
@@ -196,6 +211,7 @@ fn column_init_script_params<'a>(
         return_to_last_read_enabled: column.settings.return_to_last_read_enabled,
         mobile_swipe_area_offset: resolve_mobile_swipe_area_offset(is_mobile, script_settings),
         language,
+        is_mac: cfg!(target_os = "macos"),
     }
 }
 
@@ -243,23 +259,29 @@ pub(crate) fn is_external_column_data_dir(path: &Path, app_data: &Path) -> bool 
 }
 
 /// 削除できたら None、再試行しても消せなければ削除予定に登録すべきパス文字列を返す。
-/// 削除処理 `remove` は注入できる（テストで失敗を再現するため）。
-async fn delete_external_dir_with_retry<F>(
+/// フォルダ削除 `remove` とログイン領域の削除 `remove_login_area` は注入できる（テストで失敗を再現するため）。
+/// `login_area_enabled`（macOS のみ true）のときはフォルダの有無にかかわらず両方を評価する。
+async fn delete_external_dir_with_retry<F, P, PFut>(
     data_dir: &Path,
     attempts: u32,
     interval: std::time::Duration,
+    login_area_enabled: bool,
     remove: F,
+    remove_login_area: P,
 ) -> Option<String>
 where
     F: Fn(&Path) -> std::io::Result<()>,
+    P: Fn() -> PFut,
+    PFut: std::future::Future<Output = Result<(), String>>,
 {
-    let result = crate::commands::account::retry_with_delay(attempts, interval, || async {
-        if data_dir.exists() {
-            remove(data_dir)
-        } else {
-            Ok(())
-        }
-    })
+    let result = crate::commands::account::delete_data_dir_and_login_area(
+        data_dir,
+        attempts,
+        interval,
+        login_area_enabled,
+        remove,
+        remove_login_area,
+    )
     .await;
     match result {
         Ok(()) => None,
@@ -312,7 +334,9 @@ pub async fn delete_external_column_data(
         &data_dir,
         crate::commands::account::DELETE_RETRY_MAX_ATTEMPTS,
         crate::commands::account::DELETE_RETRY_INTERVAL,
+        cfg!(target_os = "macos"),
         |p| std::fs::remove_dir_all(p),
+        || crate::commands::account::remove_login_area_of(&app, &data_dir),
     )
     .await)
 }
@@ -399,6 +423,8 @@ pub async fn create_column_webview(
     }
 
     #[cfg(not(target_os = "linux"))]
+    // 後続のフォーカス検知は Windows のみなので、それ以外の OS では未使用になる
+    #[cfg_attr(not(windows), allow(unused_variables))]
     let child_webview = {
         let builder = account_child_webview(
             &app,
@@ -436,15 +462,7 @@ pub async fn create_column_webview(
         });
     }
 
-    let state = app.state::<AppState>();
-    let mut registry = state.registry.lock().expect("registry mutex poisoned");
-    registry.register(
-        label,
-        args.column.id.clone(),
-        args.column.account_id.clone(),
-        args.data_directory.clone(),
-    );
-    drop(registry);
+    register_column(&app, label, &args);
 
     // Windows: 拡張機能をこのカラムのプロファイルへ同期する。カラム作成のレスポンスを遅らせないよう
     // 別タスクで実行し、WebView2 側に Add / Remove があったときだけ再読込する。
@@ -508,14 +526,7 @@ pub async fn create_column_webview(
         )?;
     }
 
-    let state = app.state::<AppState>();
-    let mut registry = state.registry.lock().expect("registry mutex poisoned");
-    registry.register(
-        label,
-        args.column.id.clone(),
-        args.column.account_id.clone(),
-        args.data_directory.clone(),
-    );
+    register_column(&app, label, &args);
 
     Ok(())
 }
@@ -844,9 +855,14 @@ mod tests {
         let dir = tmp.path().join("external_columns").join("column-a");
         std::fs::create_dir_all(dir.join("Default")).unwrap();
         std::fs::write(dir.join("Default").join("Cookies"), b"x").unwrap();
-        let result = delete_external_dir_with_retry(&dir, 5, std::time::Duration::ZERO, |p| {
-            std::fs::remove_dir_all(p)
-        })
+        let result = delete_external_dir_with_retry(
+            &dir,
+            5,
+            std::time::Duration::ZERO,
+            false,
+            |p| std::fs::remove_dir_all(p),
+            || async { Ok(()) },
+        )
         .await;
         assert_eq!(result, None);
         assert!(!dir.exists());
@@ -856,11 +872,54 @@ mod tests {
     async fn 外部カラムのデータフォルダが元から無ければnoneを返す() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("external_columns").join("column-none");
-        let result = delete_external_dir_with_retry(&dir, 5, std::time::Duration::ZERO, |p| {
-            std::fs::remove_dir_all(p)
-        })
+        let result = delete_external_dir_with_retry(
+            &dir,
+            5,
+            std::time::Duration::ZERO,
+            false,
+            |p| std::fs::remove_dir_all(p),
+            || async { Ok(()) },
+        )
         .await;
         assert_eq!(result, None);
+    }
+
+    #[tokio::test]
+    async fn 外部カラムのフォルダが既に無くてもログイン領域は削除され成功になる() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("column-none");
+        let area_calls = std::sync::atomic::AtomicU32::new(0);
+        let result = delete_external_dir_with_retry(
+            &dir,
+            3,
+            std::time::Duration::ZERO,
+            true,
+            |p| std::fs::remove_dir_all(p),
+            || async {
+                area_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert_eq!(result, None);
+        assert_eq!(area_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn 外部カラムのログイン領域の削除に失敗したらフォルダのパスを削除予定として返す() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("column-a");
+        std::fs::create_dir_all(&dir).unwrap();
+        let result = delete_external_dir_with_retry(
+            &dir,
+            2,
+            std::time::Duration::ZERO,
+            true,
+            |p| std::fs::remove_dir_all(p),
+            || async { Err("in use".to_string()) },
+        )
+        .await;
+        assert_eq!(result, Some(dir.to_string_lossy().to_string()));
     }
 
     #[tokio::test]
@@ -874,6 +933,7 @@ mod tests {
             &dir,
             crate::commands::account::DELETE_RETRY_MAX_ATTEMPTS,
             std::time::Duration::ZERO,
+            false,
             |p| {
                 if calls.fetch_add(1, Ordering::SeqCst) < 2 {
                     Err(std::io::Error::other("locked"))
@@ -881,6 +941,7 @@ mod tests {
                     std::fs::remove_dir_all(p)
                 }
             },
+            || async { Ok(()) },
         )
         .await;
         assert_eq!(result, None);
@@ -898,10 +959,12 @@ mod tests {
             &dir,
             crate::commands::account::DELETE_RETRY_MAX_ATTEMPTS,
             std::time::Duration::ZERO,
+            false,
             |_| {
                 calls.fetch_add(1, Ordering::SeqCst);
                 Err(std::io::Error::other("locked"))
             },
+            || async { Ok(()) },
         )
         .await;
         assert_eq!(result, Some(dir.to_string_lossy().to_string()));
@@ -1217,6 +1280,14 @@ mod tests {
         col.settings.blur_image_enabled = true;
         col.settings.scroll_pos_restore_enabled = true;
         col
+    }
+
+    #[test]
+    fn カラムの注入パラメータのmacos判定はビルド対象のosと一致する() {
+        let col = image_settings_column("home");
+        let settings = script_settings(true, 28);
+        let params = column_init_script_params(&col, false, &settings, "ja");
+        assert_eq!(params.is_mac, cfg!(target_os = "macos"));
     }
 
     #[test]

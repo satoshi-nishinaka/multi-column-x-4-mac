@@ -22,6 +22,8 @@ interface UseAppKeyboardShortcutsArgs {
   >;
   /** ダイアログ表示中は無効にする */
   disabled: boolean;
+  /** macOS か（⌘ でショートカットを受け付ける） */
+  isMac: boolean;
 }
 
 export function useAppKeyboardShortcuts({
@@ -30,6 +32,7 @@ export function useAppKeyboardShortcuts({
   actions,
   navigation,
   disabled,
+  isMac,
 }: UseAppKeyboardShortcutsArgs): void {
   useKeyboardShortcuts({
     onComposeTweet: popup.handleComposeTweet,
@@ -42,5 +45,6 @@ export function useAppKeyboardShortcuts({
     onReloadColumn: navigation.handleReloadFocusedColumn,
     onToggleHelp: dialogHandlers.handleToggleShortcutHelp,
     disabled,
+    isMac,
   });
 }

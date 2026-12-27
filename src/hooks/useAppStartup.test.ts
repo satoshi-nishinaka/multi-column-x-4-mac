@@ -1,3 +1,4 @@
+import { platform } from "@tauri-apps/plugin-os";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -69,6 +70,27 @@ describe("useAppStartup（起動時の更新確認・案内のゲート）", () 
     expect(vi.mocked(useAppUpdater).mock.calls[0][1]).toBe(false);
     expect(vi.mocked(useWhatsNew).mock.calls[0][0]).toBe(false);
     expect(vi.mocked(useH264Setup).mock.calls[0][0]).toBe(false);
+  });
+
+  it("macOS では更新の確認を行わない updater を使うよう isMac を渡す", () => {
+    vi.mocked(platform).mockReturnValue("macos");
+    const store = {
+      globalSettings: { uiScale: "auto" },
+      isMobile: false,
+      isLoaded: true,
+      topBarExpanded: false,
+    } as unknown as AppStoreState;
+    renderHook(() =>
+      useAppStartup({
+        store,
+        columnsApi: { columns: [] } as unknown as ColumnsController,
+        accountsApi: {
+          retryPendingDataDirectoryDeletions: vi.fn(),
+        } as unknown as AccountsController,
+        topBarHeight: 32,
+      }),
+    );
+    expect(vi.mocked(useAppUpdater).mock.calls[0][2]).toBe(true);
   });
 
   it("起動時の更新の確認と更新内容の表示はカラムの作成を待たずに設定の読み込み後に始める", () => {

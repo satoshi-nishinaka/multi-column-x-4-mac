@@ -580,6 +580,21 @@ export const LinuxAppImageH264Installed: Story = {
   },
 };
 
+export const MacNoAutoUpdate: Story = {
+  name: "macOS・更新欄に再ビルドの案内（更新を確認ボタンなし）",
+  args: { isMac: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCategory(canvas, "このアプリについて");
+    await expect(
+      canvas.getByText(/自動更新に対応していません.*再ビルド/),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole("button", { name: "更新を確認" }),
+    ).not.toBeInTheDocument();
+  },
+};
+
 export const LinuxDeb: Story = {
   name: "Linux deb版（H.264項目なし・HWデコードのみ）",
   args: {

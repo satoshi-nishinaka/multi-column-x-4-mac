@@ -9,6 +9,7 @@ Download the latest version from the [latest release page](https://github.com/na
 | Windows | `MultiColumnX_<version>_x64-setup.exe`                                   |
 | Linux   | `MultiColumnX_<version>_amd64.AppImage` (recommended) or `..._amd64.deb` |
 | Android | `MultiColumnX_<version>_universal.apk`                                   |
+| macOS   | No download (see [Build from source](#macos))                            |
 
 > Files ending in `.sig` or `.sha256`, and `latest.json`, are used for app updates and verification. You do not need to download them.
 
@@ -83,6 +84,39 @@ bash <(curl -fsSL https://github.com/natsuyasai/multi-column-x/releases/latest/d
 
 > If `~/.local/bin` is not in your `PATH`, instructions for adding it are shown when the installation finishes (this does not affect launching from the application menu).
 > The AppImage version does not bundle the H.264 codec required for video playback. When the installation finishes, an installation command for your distribution is shown. You can also enable it from the in-app guidance (see "Video playback (Linux)" in [Settings](./settings#app-wide-settings)).
+
+## macOS
+
+There is no macOS download. Build the app from source (macOS 14 or later; no in-app updates). The build is a Universal app that runs on both Intel and Apple Silicon.
+
+1. Install Rust with [rustup](https://rustup.rs/) and add both targets (Rust from Homebrew can't add them, so use rustup).
+   ```bash
+   rustup target add aarch64-apple-darwin x86_64-apple-darwin
+   ```
+2. Install Node.js and [pnpm](https://pnpm.io/), then clone the repository and install dependencies.
+   ```bash
+   git clone https://github.com/natsuyasai/multi-column-x.git
+   cd multi-column-x
+   pnpm install
+   ```
+3. Build. The first build takes a while; at least 10 GB of free disk space is recommended.
+   ```bash
+   pnpm tauri:build:mac
+   ```
+4. Copy the app to your Applications folder (or anywhere) and launch it.
+   - App: `src-tauri/target/universal-apple-darwin/release/bundle/macos/MultiColumnX.app`
+   - Disk image: `src-tauri/target/universal-apple-darwin/release/bundle/dmg/MultiColumnX_<version>_universal.dmg`
+
+### If Gatekeeper shows a warning
+
+The app is not signed or notarized, so copying it to another Mac or opening a downloaded copy may be blocked by a warning. Open it in either of these ways.
+
+- Remove the quarantine attribute in Terminal: `xattr -dr com.apple.quarantine /Applications/MultiColumnX.app` (adjust the path to where the app is)
+- Right-click (Control-click) the app, choose "Open", and then "Open" in the confirmation dialog
+
+### Updating
+
+The macOS app has no in-app auto-update. To update, pull the latest source, run `pnpm tauri:build:mac` again, and replace the app.
 
 ## Android
 

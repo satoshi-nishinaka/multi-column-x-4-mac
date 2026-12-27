@@ -28,7 +28,7 @@ _Enter a URL, choose the account to use, and click "Open" to open it in a dedica
 
 ## Keyboard shortcuts (advanced)
 
-> Shortcuts are available in the desktop versions (Windows / Linux). They don't work on Android. For differences between environments, see [Supported environments and features](./environments). Unless noted otherwise, shortcuts are used together with the **Ctrl** key.
+> Shortcuts are available in the desktop versions (Windows / Linux / macOS). They don't work on Android. For differences between environments, see [Supported environments and features](./environments). Unless noted otherwise, shortcuts are used together with the **Ctrl** key (the **⌘** key on macOS). The table uses the Windows / Linux notation; on macOS, read `Ctrl+T` as `⌘T`, `Ctrl+Shift+A` as `⌘⇧A`, and `Ctrl+1` as `⌘1`.
 
 | Shortcut             | Action                        |
 | -------------------- | ----------------------------- |
@@ -42,7 +42,7 @@ _Enter a URL, choose the account to use, and click "Open" to open it in a dedica
 | `r`                  | Reload the focused column     |
 | `?`                  | Show the list of shortcuts    |
 
-`r` and `?` are used without Ctrl (they are disabled while you are typing text).
+`r` and `?` are used without Ctrl (they are disabled while you are typing text). On macOS, `⌘R` also reloads the focused column (it works while typing, too).
 
 ![Keyboard shortcuts dialog](../images/shortcut-help-dialog.png)
 

@@ -25,6 +25,7 @@ function makeProps(
     onReloadColumn: () => void;
     onToggleHelp: () => void;
     disabled: boolean;
+    isMac: boolean;
   }> = {},
 ) {
   return {
@@ -428,5 +429,146 @@ describe("useKeyboardShortcuts", () => {
       capturedListenCallback?.({ payload: "show_shortcut_help" });
     });
     expect(props.onToggleHelp).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useKeyboardShortcuts（macOS）", () => {
+  beforeEach(() => {
+    capturedListenCallback = null;
+    mockUnlisten.mockReset();
+  });
+
+  function press(init: KeyboardEventInit, target: EventTarget = window): void {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, ...init }),
+    );
+  }
+
+  const handlerOf = {
+    t: "onComposeTweet",
+    l: "onOpenLinkPopup",
+    n: "onAddColumn",
+    ",": "onAppSettings",
+    b: "onToggleTopBar",
+    r: "onReloadColumn",
+  } as const;
+
+  it.each(Object.entries(handlerOf))(
+    "macOS では ⌘%s でアプリのショートカットが動く",
+    (key, handler) => {
+      const props = makeProps({ isMac: true });
+      renderHook(() => useKeyboardShortcuts(props));
+      press({ key, metaKey: true });
+      expect(props[handler]).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("macOS では ⌘⇧A でアカウント管理が開く", () => {
+    const props = makeProps({ isMac: true });
+    renderHook(() => useKeyboardShortcuts(props));
+    press({ key: "A", metaKey: true, shiftKey: true });
+    expect(props.onAccountManager).toHaveBeenCalledOnce();
+  });
+
+  it("macOS では ⌘3 で3番目のカラムへ移動する", () => {
+    const props = makeProps({ isMac: true });
+    renderHook(() => useKeyboardShortcuts(props));
+    press({ key: "3", metaKey: true });
+    expect(props.onJumpToColumn).toHaveBeenCalledWith(2);
+  });
+
+  it.each([
+    ["⌃T", { key: "t", ctrlKey: true }],
+    ["⌃3", { key: "3", ctrlKey: true }],
+    ["⌃R", { key: "r", ctrlKey: true }],
+    ["⌃⌘T", { key: "t", ctrlKey: true, metaKey: true }],
+  ])("macOS では %s を押してもアプリのショートカットは動かない", (_n, init) => {
+    const props = makeProps({ isMac: true });
+    renderHook(() => useKeyboardShortcuts(props));
+    press(init);
+    for (const fn of Object.values(props)) {
+      if (typeof fn === "function") expect(fn).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ["⌥R", { key: "r", altKey: true }],
+    ["⌥?", { key: "?", altKey: true }],
+    ["⌘?", { key: "?", metaKey: true }],
+  ])("macOS では %s（入力欄にフォーカス無し）は動かない", (_n, init) => {
+    const props = makeProps({ isMac: true });
+    renderHook(() => useKeyboardShortcuts(props));
+    press(init);
+    expect(props.onReloadColumn).not.toHaveBeenCalled();
+    expect(props.onToggleHelp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["R", { key: "R" }, "onReloadColumn"],
+    ["⇧R", { key: "R", shiftKey: true }, "onReloadColumn"],
+    ["?", { key: "?", shiftKey: true }, "onToggleHelp"],
+  ] as const)("macOS でも修飾キー無しの %s が動く", (_n, init, handler) => {
+    const props = makeProps({ isMac: true });
+    renderHook(() => useKeyboardShortcuts(props));
+    press(init);
+    expect(props[handler]).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["⌘T", { key: "t", metaKey: true }, "onComposeTweet"],
+    ["⌘R", { key: "r", metaKey: true }, "onReloadColumn"],
+  ] as const)(
+    "macOS では入力欄にフォーカスがあっても %s が動く",
+    (_n, init, handler) => {
+      const props = makeProps({ isMac: true });
+      renderHook(() => useKeyboardShortcuts(props));
+      const input = document.createElement("input");
+      document.body.appendChild(input);
+      press(init, input);
+      document.body.removeChild(input);
+      expect(props[handler]).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("macOS では入力欄にフォーカスがあると修飾キー無しの R は動かない", () => {
+    const props = makeProps({ isMac: true });
+    renderHook(() => useKeyboardShortcuts(props));
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    press({ key: "r" }, input);
+    document.body.removeChild(input);
+    expect(props.onReloadColumn).not.toHaveBeenCalled();
+  });
+});
+
+describe("useKeyboardShortcuts（macOS 以外）", () => {
+  beforeEach(() => {
+    capturedListenCallback = null;
+  });
+
+  it.each([
+    ["Ctrl+T", { key: "t", ctrlKey: true }, "onComposeTweet", 1],
+    ["Win+T", { key: "t", metaKey: true }, "onComposeTweet", 0],
+    ["Ctrl+R", { key: "r", ctrlKey: true }, "onReloadColumn", 0],
+    [
+      "Alt+R（現状どおり動く）",
+      { key: "r", altKey: true },
+      "onReloadColumn",
+      1,
+    ],
+  ] as const)("macOS 以外では %s", (_n, init, handler, times) => {
+    const props = makeProps({ isMac: false });
+    renderHook(() => useKeyboardShortcuts(props));
+    window.dispatchEvent(new KeyboardEvent("keydown", init));
+    expect(props[handler]).toHaveBeenCalledTimes(times);
+  });
+
+  it("Ctrl+3 で3番目のカラムへ移動する", () => {
+    const props = makeProps();
+    renderHook(() => useKeyboardShortcuts(props));
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "3", ctrlKey: true }),
+    );
+    expect(props.onJumpToColumn).toHaveBeenCalledWith(2);
   });
 });

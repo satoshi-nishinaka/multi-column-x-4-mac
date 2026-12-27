@@ -45,6 +45,9 @@ pub struct InitScriptParams<'a> {
     pub mobile_swipe_area_offset: u32,
     /// inject の自前 UI の表示言語（"ja" | "en"）。`window.__mcxLang` として埋め込む。
     pub language: &'a str,
+    /// macOS のときだけ true。`window.__mcxIsMac = true;` として埋め込み、
+    /// keyboard_shortcut が主修飾キー（⌘ / Ctrl）の判定に使う。
+    pub is_mac: bool,
 }
 
 // document.body の childList+subtree 監視を共有する単一 MutationObserver ハブ。
@@ -65,6 +68,19 @@ const X_DOM_HUB: &str = include_str!("x_dom.js");
 /// 表示言語を `window.__mcxLang = "ja";` として埋め込む断片を返す。
 fn language_script(language: &str) -> String {
     format!("window.{} = {};", globals::MCX_LANG, js_string(language))
+}
+
+/// カラム WebView に注入される macOS 判定のグローバル名（macOS のときだけ true を定義する）。
+const MCX_IS_MAC: &str = "__mcxIsMac";
+
+/// macOS のとき `window.__mcxIsMac = true;` を返す断片。それ以外は空文字列（グローバルを定義しない）。
+/// `config_script` の配列長・キー順は既存テストが固定しているため、config には入れず別グローバルにする。
+fn is_mac_script(is_mac: bool) -> String {
+    if is_mac {
+        format!("window.{MCX_IS_MAC} = true;")
+    } else {
+        String::new()
+    }
 }
 
 /// カスタムCSSが空でなければ `applyCustomCSS` 呼び出し断片を返す。
@@ -204,6 +220,8 @@ fn script_parts(params: &InitScriptParams) -> Vec<Cow<'static, str>> {
     let context_menu = include_if(!params.is_mobile, include_str!("context_menu.js"));
     let scroll_event = include_if(!params.is_mobile, include_str!("scroll_event.js"));
     let keyboard_shortcut = include_if(!params.is_mobile, include_str!("keyboard_shortcut.js"));
+    // macOS のときだけ入れる（Windows / Linux は OS のフォーカスイベントで通知するため二重にしない）
+    let column_focus = include_if(params.is_mac, include_str!("column_focus.js"));
     let video_control = include_str!("video_control.js");
     let sidebar_hide = include_str!("sidebar_hide.js");
     let mobile_area_hide = include_if(params.is_mobile, include_str!("mobile_area_hide.js"));
@@ -248,6 +266,7 @@ fn script_parts(params: &InitScriptParams) -> Vec<Cow<'static, str>> {
         Cow::Borrowed(context_menu),
         Cow::Borrowed(scroll_event),
         Cow::Borrowed(keyboard_shortcut),
+        Cow::Borrowed(column_focus),
         Cow::Borrowed(sidebar_hide),
         Cow::Borrowed(mobile_area_hide),
         Cow::Borrowed(notification_header_hide),
@@ -295,9 +314,10 @@ pub fn build_init_script(params: &InitScriptParams) -> String {
     let parts = script_parts(params);
 
     let mut script = format!(
-        "{}\n{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}",
         DOM_OBSERVER_HUB,
         language_script(params.language),
+        is_mac_script(params.is_mac),
         I18N_HUB,
         X_DOM_HUB,
         config,
@@ -527,6 +547,7 @@ mod tests {
             return_to_last_read_enabled: false,
             mobile_swipe_area_offset: 0,
             language: "ja",
+            is_mac: false,
         }
     }
 
@@ -1293,6 +1314,65 @@ mod tests {
     fn カラムの注入スクリプトに日本語の表示言語が埋め込まれる() {
         let script = build_init_script(&default_params());
         assert!(script.contains(r#"window.__mcxLang = "ja";"#));
+    }
+
+    #[test]
+    fn macosのカラムの注入スクリプトにmacos判定が埋め込まれる() {
+        let mut params = default_params();
+        params.is_mac = true;
+        let script = build_init_script(&params);
+        assert!(script.contains("window.__mcxIsMac = true;"));
+    }
+
+    #[test]
+    fn macos以外のカラムの注入スクリプトにはmacos判定が含まれない() {
+        let script = build_init_script(&default_params());
+        assert!(!script.contains("window.__mcxIsMac = "));
+    }
+
+    #[test]
+    fn macos判定はキーボードショートカットより先に定義される() {
+        let mut params = default_params();
+        params.is_mac = true;
+        let script = build_init_script(&params);
+        let mac_pos = script.find("window.__mcxIsMac = true;").unwrap();
+        let shortcut_pos = script
+            .find(include_str!("keyboard_shortcut.js"))
+            .expect("keyboard shortcut not found");
+        assert!(mac_pos < shortcut_pos);
+    }
+
+    #[test]
+    fn macosのカラムの注入スクリプトにはフォーカス通知が含まれる() {
+        let mut params = default_params();
+        params.is_mac = true;
+        let script = build_init_script(&params);
+        assert!(script.contains("report_column_focus"));
+        let mac_pos = script.find("window.__mcxIsMac = true;").unwrap();
+        let focus_pos = script.find("report_column_focus").unwrap();
+        assert!(mac_pos < focus_pos);
+    }
+
+    #[test]
+    fn macos以外のカラムの注入スクリプトにはフォーカス通知が含まれない() {
+        let script = build_init_script(&default_params());
+        assert!(!script.contains("report_column_focus"));
+    }
+
+    #[test]
+    fn minimal_injectionのときはフォーカス通知も含まれない() {
+        let mut params = default_params();
+        params.minimal_injection = true;
+        params.is_mac = true;
+        assert!(!build_init_script(&params).contains("report_column_focus"));
+    }
+
+    #[test]
+    fn minimal_injectionのときはmacos判定も含まれない() {
+        let mut params = default_params();
+        params.minimal_injection = true;
+        params.is_mac = true;
+        assert!(!build_init_script(&params).contains("__mcxIsMac"));
     }
 
     #[test]

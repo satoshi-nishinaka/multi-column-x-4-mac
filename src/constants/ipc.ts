@@ -40,6 +40,7 @@ export const IPC_COMMANDS = {
   REAUTH_ACCOUNT_WINDOW: "reauth_account_window",
   DELETE_ACCOUNT_DATA: "delete_account_data",
   CLOSE_WINDOW: "close_window",
+  CLOSE_ACCOUNT_WINDOWS: "close_account_windows",
   DETECT_ACCOUNT_USER_IDS: "detect_account_user_ids",
 
   // モバイル
@@ -57,6 +58,9 @@ export const IPC_COMMANDS = {
 
   // キーボードショートカット
   REPORT_KEYBOARD_SHORTCUT: "report_keyboard_shortcut",
+
+  // macOS のカラムのフォーカス通知（未読バッジを消す）
+  REPORT_COLUMN_FOCUS: "report_column_focus",
 
   // 公式設定配布
   REPORT_OFFICIAL_SETTINGS: "report_official_settings",
