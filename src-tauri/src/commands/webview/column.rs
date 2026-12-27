@@ -196,6 +196,7 @@ fn column_init_script_params<'a>(
         return_to_last_read_enabled: column.settings.return_to_last_read_enabled,
         mobile_swipe_area_offset: resolve_mobile_swipe_area_offset(is_mobile, script_settings),
         language,
+        is_mac: cfg!(target_os = "macos"),
     }
 }
 
@@ -1279,6 +1280,14 @@ mod tests {
         col.settings.blur_image_enabled = true;
         col.settings.scroll_pos_restore_enabled = true;
         col
+    }
+
+    #[test]
+    fn カラムの注入パラメータのmacos判定はビルド対象のosと一致する() {
+        let col = image_settings_column("home");
+        let settings = script_settings(true, 28);
+        let params = column_init_script_params(&col, false, &settings, "ja");
+        assert_eq!(params.is_mac, cfg!(target_os = "macos"));
     }
 
     #[test]

@@ -14,6 +14,7 @@ import { useAppStartup } from "@/hooks/useAppStartup";
 import { useAppWebviewEvents } from "@/hooks/useAppWebviewEvents";
 import { useAutoReloadRuntime } from "@/hooks/useAutoReloadRuntime";
 import { useComposeKeepOpenSync } from "@/hooks/useComposeKeepOpenSync";
+import { useIsMac } from "@/hooks/useIsMac";
 import styles from "./App.module.scss";
 import { AppUpdateDialogs } from "./components/AppUpdateDialogs/AppUpdateDialogs";
 import { ShortcutHelpDialog } from "./components/ShortcutHelpDialog/ShortcutHelpDialog";
@@ -32,6 +33,7 @@ import { useAppStore } from "./store/useAppStore";
 const App: React.FC = () => {
   const store = useAppStore();
   const { isMobile, accounts, globalSettings, topBarExpanded } = store;
+  const isMac = useIsMac(isMobile);
   const columnsApi = useColumns();
   const { columns, columnBounds, scrollbarRef, recreateColumnWebview } =
     columnsApi;
@@ -120,6 +122,7 @@ const App: React.FC = () => {
     actions,
     navigation,
     disabled: dialogs.dialogOpen,
+    isMac,
   });
 
   if (!store.isLoaded) {

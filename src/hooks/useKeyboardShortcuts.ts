@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
+import { resolveShortcutScope } from "@/lib/shortcutModifier";
 import { IPC_EVENTS } from "../constants/ipc";
 
 const NOOP = () => {};
@@ -16,11 +17,13 @@ interface KeyboardShortcutsOptions {
   onReloadColumn?: () => void;
   onToggleHelp?: () => void;
   disabled?: boolean;
+  /** macOS か。true のとき主修飾は ⌘（Ctrl は無効）。既定は false */
+  isMac?: boolean;
 }
 
 /** 入力中の要素（input / textarea / contentEditable）かどうかを判定する。
  * 修飾キー無しのショートカット（r / ?）はタイピングと衝突するためこのガードが必要。
- * Ctrl 併用の既存ショートカットは通常のテキスト入力と衝突しないため対象外とする。 */
+ * 主修飾キー併用のショートカットは通常のテキスト入力と衝突しないため対象外とする。 */
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
@@ -30,7 +33,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-type ShortcutHandlers = Required<Omit<KeyboardShortcutsOptions, "disabled">>;
+type ShortcutHandlers = Required<
+  Omit<KeyboardShortcutsOptions, "disabled" | "isMac">
+>;
 
 /** 修飾キー無しのショートカット（r / ?）。入力中はタイピングと衝突するため無視する。 */
 function handlePlainShortcut(
@@ -47,12 +52,17 @@ function handlePlainShortcut(
   }
 }
 
-/** Ctrl 併用のショートカット。 */
-function handleCtrlShortcut(
+/** 主修飾キー（macOS は ⌘、それ以外は Ctrl）併用のショートカット。 */
+function handlePrimaryShortcut(
   e: KeyboardEvent,
   handlers: ShortcutHandlers,
+  isMac: boolean,
 ): void {
   const key = e.key.toLowerCase();
+  if (isMac && key === "r") {
+    handlers.onReloadColumn();
+    return;
+  }
   if (key === "t") {
     handlers.onComposeTweet();
     return;
@@ -94,6 +104,7 @@ export function useKeyboardShortcuts({
   onReloadColumn = NOOP,
   onToggleHelp = NOOP,
   disabled = false,
+  isMac = false,
 }: KeyboardShortcutsOptions): void {
   useEffect(() => {
     if (disabled) return;
@@ -109,9 +120,10 @@ export function useKeyboardShortcuts({
       onToggleHelp,
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey) {
-        handleCtrlShortcut(e, handlers);
-      } else {
+      const scope = resolveShortcutScope(e, isMac);
+      if (scope === "primary") {
+        handlePrimaryShortcut(e, handlers, isMac);
+      } else if (scope === "plain") {
         handlePlainShortcut(e, handlers);
       }
     };
@@ -128,6 +140,7 @@ export function useKeyboardShortcuts({
     onReloadColumn,
     onToggleHelp,
     disabled,
+    isMac,
   ]);
 
   useEffect(() => {
