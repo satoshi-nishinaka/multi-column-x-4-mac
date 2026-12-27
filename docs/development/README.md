@@ -36,5 +36,6 @@
 ## 層・プラットフォーム
 
 - [inject-ipc-shortcuts-notes.md](inject-ipc-shortcuts-notes.md) — X の画面刷新と共有ハブ（x_dom）、inject スクリプトの制約、IPC 定数の同期箇所、キーボードショートカット、自動更新・広告・Grok 非表示などの実 DOM の実測
+- [macos-notes.md](macos-notes.md) — macOS：アカウントごとのログイン領域（WKWebView が data_directory を無視する問題と方式・不採用案）、最低 macOS 14、削除の成否、⌘ ショートカット、自動更新の無効化、Universal ローカルビルド、実機未確認の事項
 - [android-notes.md](android-notes.md) — Android：アカウント追加、APK 自己更新、Cookie 共有、動画ダウンロード、メディアのポップアップと長押しの拡大表示、描画プロセスの異常終了
 - [linux-webview-notes.md](linux-webview-notes.md) — Linux カラム WebView の補足、AppImage の H.264/AAC 対応と同梱物の判断、AppImage の再起動、X のページの数字が絵文字フォントで描かれる問題

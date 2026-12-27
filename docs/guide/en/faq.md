@@ -10,7 +10,7 @@ In Manage accounts (`Ctrl+Shift+A`), press **"Re-authenticate"** for the account
 
 ## A warning appears during installation
 
-Multi Column X is not code-signed for the OS, so a warning may appear. In Windows SmartScreen, you can continue with "More info" → "Run anyway". See [Installation](./install) for details.
+Multi Column X is not code-signed for the OS, so a warning may appear. In Windows SmartScreen, you can continue with "More info" → "Run anyway". See [Installation](./install) for details. If macOS says the developer cannot be verified, run `xattr -dr com.apple.quarantine <path to the app>` or right-click the app and choose "Open" ([Installation](./install#if-gatekeeper-shows-a-warning)).
 
 ## Auto-reload does not work or has stopped
 

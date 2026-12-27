@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/natsuyasai/multi-column-x/actions/workflows/ci.yml"><img src="https://github.com/natsuyasai/multi-column-x/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/natsuyasai/multi-column-x/releases/latest"><img src="https://img.shields.io/github/v/release/natsuyasai/multi-column-x" alt="Release"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-blue" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-blue" alt="Platforms">
   <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
   <img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust">
@@ -65,13 +65,14 @@
 
 ## ダウンロード・インストール
 
-[最新リリースのページ](https://github.com/natsuyasai/multi-column-x/releases/latest) の **Assets** から、OS に合ったファイル（Windows は `.exe`、Linux は `.AppImage`、Android は `.apk`）をダウンロードして実行してください。
+[最新リリースのページ](https://github.com/natsuyasai/multi-column-x/releases/latest) の **Assets** から、OS に合ったファイル（Windows は `.exe`、Linux は `.AppImage`、Android は `.apk`）をダウンロードして実行してください。macOS（14 以降）は配布しておらず、ソースからのビルドのみです（自動更新なし。手順は[利用ガイド](https://natsuyasai.github.io/multi-column-x/install#macos)）。
 
-| OS      | 配布物         |
-| ------- | -------------- |
-| Windows | インストーラ   |
-| Linux   | AppImage / deb |
-| Android | APK            |
+| OS      | 配布物                       |
+| ------- | ---------------------------- |
+| Windows | インストーラ                 |
+| Linux   | AppImage / deb               |
+| Android | APK                          |
+| macOS   | 配布なし（ソースからビルド） |
 
 インストール手順や初回セットアップの詳細は [利用ガイド](https://natsuyasai.github.io/multi-column-x/install) を参照してください。インストール後は、アプリ内の自動アップデートで最新版に更新できます。
 

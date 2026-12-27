@@ -9,6 +9,7 @@
 | Windows | `MultiColumnX_<バージョン>_x64-setup.exe`                                |
 | Linux   | `MultiColumnX_<バージョン>_amd64.AppImage`（推奨）または `..._amd64.deb` |
 | Android | `MultiColumnX_<バージョン>_universal.apk`                                |
+| macOS   | 配布物はありません（[ソースからビルド](#macos)）                         |
 
 > `.sig` や `.sha256` で終わるファイルと `latest.json` は、アプリの更新や検証に使うファイルです。ダウンロードする必要はありません。
 
@@ -84,6 +85,39 @@ bash <(curl -fsSL https://github.com/natsuyasai/multi-column-x/releases/latest/d
 
 > `~/.local/bin` が `PATH` に含まれていない場合は、インストール完了時に追記方法が表示されます（アプリケーションメニューからの起動には影響しません）。
 > AppImage 版は動画の再生に必要な H.264 コーデックを同梱していません。インストール完了時に、お使いのディストリビューション向けの導入コマンドが表示されます。アプリ内の案内から有効化することもできます（[設定](./settings#アプリ全体設定) の「動画再生（Linux）」を参照）。
+
+## macOS
+
+macOS 版は配布していません。ソースからビルドして使います（最低 macOS 14。自動更新には対応していません）。Intel / Apple Silicon の両方で動く Universal 版を作ります。
+
+1. [rustup](https://rustup.rs/) で Rust を入れ、両方のターゲットを追加します（Homebrew の Rust では追加できないため、rustup を使ってください）。
+   ```bash
+   rustup target add aarch64-apple-darwin x86_64-apple-darwin
+   ```
+2. Node.js と [pnpm](https://pnpm.io/) を入れ、リポジトリを取得して依存を入れます。
+   ```bash
+   git clone https://github.com/natsuyasai/multi-column-x.git
+   cd multi-column-x
+   pnpm install
+   ```
+3. ビルドします。初回は時間がかかり、ディスクの空きが 10GB 以上あると安心です。
+   ```bash
+   pnpm tauri:build:mac
+   ```
+4. 次の場所にできたアプリを「アプリケーション」フォルダなどへコピーして起動します。
+   - アプリ: `src-tauri/target/universal-apple-darwin/release/bundle/macos/MultiColumnX.app`
+   - ディスクイメージ: `src-tauri/target/universal-apple-darwin/release/bundle/dmg/MultiColumnX_<バージョン>_universal.dmg`
+
+### Gatekeeper の警告が出るとき
+
+署名・公証をしていないため、他の Mac へコピーしたり、ダウンロードしたものを開いたりすると警告で起動できないことがあります。次のどちらかで開けます。
+
+- ターミナルで隔離属性を外す: `xattr -dr com.apple.quarantine /Applications/MultiColumnX.app`（アプリの場所に合わせて変えてください）
+- アプリを右クリック（Control+クリック）→「開く」→ 確認ダイアログで「開く」
+
+### 更新
+
+macOS 版にアプリ内の自動更新はありません。新しいバージョンにするには、ソースを更新してもう一度 `pnpm tauri:build:mac` を実行し、アプリを置き換えます。
 
 ## Android
 

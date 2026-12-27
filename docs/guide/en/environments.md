@@ -1,6 +1,6 @@
 # Supported Environments and Features
 
-Multi Column X supports Windows, Linux, and Android. Because the available features differ by environment, this page summarizes what is supported where.
+Multi Column X supports Windows, Linux, and Android. On macOS you can build it from source ([Installation](./install#macos)). Because the available features differ by environment, this page summarizes what is supported where. The tables below have no macOS column: the macOS app has no in-app updates, doesn't support browser extensions (Windows only), and uses ⌘ instead of Ctrl for shortcuts. Other features have not all been verified on a real Mac yet.
 
 - ○ … Available
 - × … Not available (not supported)

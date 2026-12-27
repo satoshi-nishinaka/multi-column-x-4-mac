@@ -49,7 +49,7 @@ NGワード / リポスト非表示ユーザーの入力エラー（`VALIDATION_
 
 Android では「プリセット」、デスクトップでは「Android専用」などが表示されないが、下書きは全キーを持つので、適用しても非表示カテゴリの値は保存値のまま残る（適用時に非表示カテゴリのキーを落とさない）。
 
-出し分けに使う環境判定は、`isMobile` はストア、`isLinux` は `useAppStartup` の `useIsLinuxDesktop` が `platform()` から導出し、`AppSettingsDialogs` 経由で props として渡す。Windows / macOS 専用の項目は現状無いので `isWindows` / `isMac` の判定は置いていない。追加するときは `isLinux` と同じく `platform()` から導出して props で渡す。
+出し分けに使う環境判定は、`isMobile` はストア、`isLinux` は `useAppStartup` の `useIsLinuxDesktop` が `platform()` から導出し、`AppSettingsDialogs` 経由で props として渡す。Windows 専用の項目は現状無いので `isWindows` の判定は置いていない（`isMac` は `useIsMac` が `platform()` から導出し、更新欄の案内の出し分けに使う）。追加するときは `isLinux` と同じく `platform()` から導出して props で渡す。
 
 ### アクセシビリティ
 

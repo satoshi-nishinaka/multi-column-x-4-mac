@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/natsuyasai/multi-column-x/actions/workflows/ci.yml"><img src="https://github.com/natsuyasai/multi-column-x/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/natsuyasai/multi-column-x/releases/latest"><img src="https://img.shields.io/github/v/release/natsuyasai/multi-column-x" alt="Release"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-blue" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-blue" alt="Platforms">
   <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
   <img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust">
@@ -64,13 +64,14 @@
 
 ## Download and installation
 
-From **Assets** on the [latest release page](https://github.com/natsuyasai/multi-column-x/releases/latest), download the file for your OS (`.exe` for Windows, `.AppImage` for Linux, `.apk` for Android) and run it.
+From **Assets** on the [latest release page](https://github.com/natsuyasai/multi-column-x/releases/latest), download the file for your OS (`.exe` for Windows, `.AppImage` for Linux, `.apk` for Android) and run it. macOS (14 or later) has no download and can only be built from source, with no auto-update ([steps](https://natsuyasai.github.io/multi-column-x/en/install#macos)).
 
-| OS      | Distribution   |
-| ------- | -------------- |
-| Windows | Installer      |
-| Linux   | AppImage / deb |
-| Android | APK            |
+| OS      | Distribution             |
+| ------- | ------------------------ |
+| Windows | Installer                |
+| Linux   | AppImage / deb           |
+| Android | APK                      |
+| macOS   | None (build from source) |
 
 See the [User Guide](https://natsuyasai.github.io/multi-column-x/en/install) for installation steps and first-time setup. After installing, you can update to the latest version with the in-app auto-update.
 
