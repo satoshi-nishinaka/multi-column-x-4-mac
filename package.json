@@ -29,6 +29,7 @@
     "test:story": "vitest run --project storybook",
     "tauri:dev": "pnpm run build:inject && tauri dev",
     "tauri:build": "pnpm run build:inject && tauri build",
+    "tauri:build:mac": "pnpm run build:inject && tauri build --target universal-apple-darwin",
     "tauri:build:debug": "tauri build --debug",
     "tauri:android:dev": "tauri android dev",
     "tauri:android:build": "tauri android build",

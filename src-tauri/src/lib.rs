@@ -1,6 +1,7 @@
 mod acl_contract;
 #[cfg(target_os = "android")]
 mod android_bridge;
+mod bundle_config_contract;
 mod commands;
 mod http_tls;
 mod inject;
