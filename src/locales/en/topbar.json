@@ -1,22 +1,22 @@
 {
   "compose": {
-    "title": "Compose post (Ctrl+T)",
+    "title": "Compose post ({{shortcut}})",
     "label": "Post"
   },
   "linkPopup": {
-    "title": "Open URL in popup (Ctrl+L)",
+    "title": "Open URL in popup ({{shortcut}})",
     "label": "Open URL"
   },
   "addColumn": {
-    "title": "Add column (Ctrl+N)",
+    "title": "Add column ({{shortcut}})",
     "label": "Add column"
   },
   "accounts": {
-    "title": "Manage accounts (Ctrl+Shift+A)",
+    "title": "Manage accounts ({{shortcut}})",
     "label": "Accounts"
   },
   "settings": {
-    "title": "App settings (Ctrl+,)",
+    "title": "App settings ({{shortcut}})",
     "label": "Settings"
   },
   "reloadAll": {
@@ -24,8 +24,8 @@
     "label": "Reload all",
     "waiting": "Please wait a moment after reloading all columns"
   },
-  "collapse": "Collapse toolbar (Ctrl+B)",
-  "expand": "Expand toolbar (Ctrl+B)",
+  "collapse": "Collapse toolbar ({{shortcut}})",
+  "expand": "Expand toolbar ({{shortcut}})",
   "closeColumn": "Close column",
   "label": "Toolbar",
   "columnListLabel": "Columns",

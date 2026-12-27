@@ -11,6 +11,7 @@ import type {
 import type { AppColumnActions } from "@/hooks/useAppColumnActions";
 import type { AppDialogHandlers } from "@/hooks/useAppDialogHandlers";
 import type { useColumnNavigation } from "@/hooks/useColumnNavigation";
+import { useIsMac } from "@/hooks/useIsMac";
 import { normalizeAutoReloadTiming } from "@/lib/autoReloadTiming";
 import { useAutoReloadStore } from "@/store/useAutoReloadStore";
 
@@ -60,6 +61,7 @@ export const AppNavigationBar: React.FC<AppNavigationBarProps> = ({
   onApiRateLimitPopoverOpenChange,
   onAutoReloadPausePopoverOpenChange,
 }) => {
+  const isMac = useIsMac(store.isMobile);
   const reloadAllPhase = useAutoReloadStore((s) => s.reloadAllPhase);
   // 厳密に切り替えた直後はゲートの状態に関わらず押せる
   const reloadAllDisabled =
@@ -91,6 +93,7 @@ export const AppNavigationBar: React.FC<AppNavigationBarProps> = ({
           onAutoReloadPausePopoverOpenChange={
             onAutoReloadPausePopoverOpenChange
           }
+          isMac={isMac}
         />
       )}
       {store.isMobile && (

@@ -15,6 +15,39 @@ describe("ShortcutHelpDialog", () => {
     expect(screen.getByText("このヘルプを表示")).toBeInTheDocument();
   });
 
+  it("macOS ではCtrlを使うショートカットがすべて ⌘ 表記で表示される", () => {
+    render(<ShortcutHelpDialog onClose={vi.fn()} isMac />);
+    for (const keys of [
+      "⌘T",
+      "⌘L",
+      "⌘N",
+      "⌘⇧A",
+      "⌘,",
+      "⌘B",
+      "⌘1〜9",
+      "r",
+      "?",
+    ]) {
+      expect(screen.getByText(keys, { selector: "kbd" })).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/Ctrl/)).not.toBeInTheDocument();
+  });
+
+  it("macOS 以外では Ctrl 表記のままになる", () => {
+    render(<ShortcutHelpDialog onClose={vi.fn()} />);
+    for (const keys of [
+      "Ctrl+T",
+      "Ctrl+L",
+      "Ctrl+N",
+      "Ctrl+Shift+A",
+      "Ctrl+,",
+      "Ctrl+B",
+      "Ctrl+1〜9",
+    ]) {
+      expect(screen.getByText(keys, { selector: "kbd" })).toBeInTheDocument();
+    }
+  });
+
   it("閉じるボタンでonCloseが呼ばれる", () => {
     const onClose = vi.fn();
     render(<ShortcutHelpDialog onClose={onClose} />);
