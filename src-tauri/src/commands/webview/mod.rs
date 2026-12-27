@@ -845,6 +845,86 @@ mod tests {
         }
     }
 
+    const MACOS_CFG: &str = "#[cfg(target_os = \"macos\")]";
+
+    /// 指定した呼び出しを含む行の直前行が macOS 限定の cfg であること。
+    fn assert_macos_only_calls(name: &str, code: &str, call: &str, expected: usize) {
+        let lines: Vec<&str> = code.lines().map(str::trim).collect();
+        let hits: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.contains(call))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(
+            hits.len(),
+            expected,
+            "{name}: `{call}` の出現数が想定と異なる"
+        );
+        for i in hits {
+            // 文が複数行に分かれていても、直前の cfg 行までさかのぼって確認する
+            let mut j = i;
+            while j > 0 && !lines[j].starts_with("let ") && !lines[j].starts_with("pub(crate) fn ")
+            {
+                j -= 1;
+            }
+            assert!(
+                j > 0 && lines[j - 1] == MACOS_CFG,
+                "{name}: `{call}` が macOS 限定になっていない（{} 行目付近）",
+                i + 1
+            );
+        }
+    }
+
+    #[test]
+    fn data_directoryを使う全webviewがmacosのログイン領域の付与を通る() {
+        // ヘルパー本体（ポップアップ / コンポーズ / カラム）
+        let builder = production_code(include_str!("builder.rs"));
+        assert_eq!(builder_count(&builder), 2);
+        assert_macos_only_calls("builder.rs", &builder, "apply_macos_profile_window(", 1);
+        assert_macos_only_calls("builder.rs", &builder, "apply_macos_profile_webview(", 1);
+        assert_macos_only_calls("builder.rs", &builder, "profile_id_for_path(", 2);
+        // ログイン画面と再認証のログイン画面は account.rs で直接生成する（Windows / Linux の挙動は変えない）
+        let account = production_code(include_str!("../account.rs"));
+        assert_eq!(builder_count(&account), 2);
+        assert_macos_only_calls("account.rs", &account, "apply_macos_profile_window(", 2);
+        assert_macos_only_calls("account.rs", &account, "profile_id_for_path(", 2);
+        for forbidden in ["new_window_handler", "disable_drag_drop_handler"] {
+            assert_eq!(
+                account.matches(forbidden).count(),
+                0,
+                "account.rs: ログイン窓の挙動を変えないため `{forbidden}` は付けない"
+            );
+        }
+    }
+
+    #[test]
+    fn profile_identifierとincognitoはmacos限定の関数の中にしかない() {
+        let sources = [
+            ("builder.rs", include_str!("builder.rs")),
+            ("column.rs", include_str!("column.rs")),
+            ("popup.rs", include_str!("popup.rs")),
+            ("compose.rs", include_str!("compose.rs")),
+            ("../account.rs", include_str!("../account.rs")),
+            (
+                "media_preview/window.rs",
+                include_str!("../media_preview/window.rs"),
+            ),
+            ("extensions/mod.rs", include_str!("../extensions/mod.rs")),
+        ];
+        for (name, source) in sources {
+            let code = production_code(source);
+            assert_eq!(
+                code.matches("profile_identifier(").count(),
+                0,
+                "{name}: `profile_identifier` は profile_id.rs の macOS 限定関数だけで呼ぶ"
+            );
+        }
+        let code = production_code(include_str!("profile_id.rs"));
+        assert_macos_only_calls("profile_id.rs", &code, ".profile_identifier(", 2);
+        assert_macos_only_calls("profile_id.rs", &code, ".incognito(true)", 2);
+    }
+
     /// デスクトップ版のコマンド本体（次のコマンド定義の手前まで）を返す。
     fn desktop_command_body(code: &str, name: &str) -> String {
         let marker = format!("pub async fn {name}(");

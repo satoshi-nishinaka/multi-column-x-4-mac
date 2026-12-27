@@ -1,7 +1,7 @@
 //! macOS の WKWebView は `data_directory` を無視して全 WebView で Cookie を共有する。
 //! アカウントごとにログイン領域（`WKWebsiteDataStore` の識別子）を分けるため、
 //! アカウントの data_directory 文字列から決定的な 16 バイトの識別子を作る。
-#![allow(dead_code)]
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 use std::path::Path;
 use uuid::Uuid;
 
@@ -22,6 +22,34 @@ pub(crate) fn profile_id_for_data_dir(data_dir: &str) -> Option<[u8; 16]> {
 /// Path 版。文字列への変換経路を 1 つにするため、必ず文字列版を通す。
 pub(crate) fn profile_id_for_path(data_dir: &Path) -> Option<[u8; 16]> {
     profile_id_for_data_dir(&data_dir.to_string_lossy())
+}
+
+// 以下は macOS 限定。Windows で `profile_identifier` を付けると WebView2 のプロファイル構成が変わり
+// 既存ユーザーのログインが消えるため、`profile_identifier` / `incognito` はこの 2 関数の外に書かない。
+// 識別子があればアカウントごとのログイン領域、無ければ（アカウントを特定できない）保存しない一時領域にする。
+
+/// 独立ウィンドウ（ポップアップ / コンポーズ / ログイン画面）にログイン領域を付ける。
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_macos_profile_window<'a>(
+    builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle>,
+    profile_id: Option<[u8; 16]>,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
+    match profile_id {
+        Some(id) => builder.profile_identifier(id),
+        None => builder.incognito(true),
+    }
+}
+
+/// カラムの子 WebView にログイン領域を付ける。
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_macos_profile_webview(
+    builder: tauri::WebviewBuilder<tauri::Wry>,
+    profile_id: Option<[u8; 16]>,
+) -> tauri::WebviewBuilder<tauri::Wry> {
+    match profile_id {
+        Some(id) => builder.profile_identifier(id),
+        None => builder.incognito(true),
+    }
 }
 
 #[cfg(test)]

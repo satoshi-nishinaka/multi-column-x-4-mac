@@ -71,7 +71,7 @@ pub async fn open_add_account_window(
 
     let data_dir = create_account_data_dir(&app, &account_id)?;
 
-    tauri::WebviewWindowBuilder::new(
+    let builder = tauri::WebviewWindowBuilder::new(
         &app,
         &window_label,
         WebviewUrl::External(
@@ -85,9 +85,14 @@ pub async fn open_add_account_window(
         crate::commands::ui_language::UiText::WindowTitleAddAccount,
     ))
     .inner_size(500.0, 700.0)
-    .data_directory(data_dir.clone())
-    .build()
-    .map_err(|e| e.to_string())?;
+    .data_directory(data_dir.clone());
+    // macOS の WKWebView は data_directory を無視して Cookie を共有するため、アカウントごとのログイン領域を付ける。
+    #[cfg(target_os = "macos")]
+    let builder = crate::commands::webview::profile_id::apply_macos_profile_window(
+        builder,
+        crate::commands::webview::profile_id::profile_id_for_path(&data_dir),
+    );
+    builder.build().map_err(|e| e.to_string())?;
 
     // Rust側でURLをポーリングしてログイン完了を検出する。
     // 通知後は仕事がないため break し、ウィンドウが閉じられないまま放置された
@@ -377,7 +382,7 @@ pub async fn reauth_account_window(
     let new_data_dir = create_account_data_dir(&app, &new_account_id)?;
     let new_data_directory = new_data_dir.to_string_lossy().to_string();
 
-    tauri::WebviewWindowBuilder::new(
+    let builder = tauri::WebviewWindowBuilder::new(
         &app,
         &window_label,
         WebviewUrl::External(
@@ -391,9 +396,14 @@ pub async fn reauth_account_window(
         crate::commands::ui_language::UiText::WindowTitleReauth,
     ))
     .inner_size(500.0, 700.0)
-    .data_directory(new_data_dir.clone())
-    .build()
-    .map_err(|e| e.to_string())?;
+    .data_directory(new_data_dir.clone());
+    // macOS の WKWebView は data_directory を無視して Cookie を共有するため、アカウントごとのログイン領域を付ける。
+    #[cfg(target_os = "macos")]
+    let builder = crate::commands::webview::profile_id::apply_macos_profile_window(
+        builder,
+        crate::commands::webview::profile_id::profile_id_for_path(&new_data_dir),
+    );
+    builder.build().map_err(|e| e.to_string())?;
 
     // Rust側でURLをポーリングしてログイン完了を検出する。cookies_for_url は
     // Windows で同期コマンド内から呼ぶとデッドロックするため、必ず tokio::spawn
