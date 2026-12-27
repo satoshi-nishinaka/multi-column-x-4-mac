@@ -52,6 +52,25 @@ pub(crate) fn apply_macos_profile_webview(
     }
 }
 
+/// この data_directory のログイン領域を削除する。識別子の一覧に無ければ削除済みとして成功にする。
+/// 使用中の領域は削除に失敗する。async コマンドの中から await すること（メインスレッドで await するとデッドロックする）。
+#[cfg(target_os = "macos")]
+pub(crate) async fn remove_login_area_of(
+    app: &tauri::AppHandle,
+    data_dir: &Path,
+) -> Result<(), String> {
+    crate::commands::account::remove_login_area_if_exists(
+        profile_id_for_path(data_dir),
+        || async {
+            app.fetch_profile_identifiers()
+                .await
+                .map_err(|e| e.to_string())
+        },
+        |id| async move { app.remove_profile(id).await.map_err(|e| e.to_string()) },
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

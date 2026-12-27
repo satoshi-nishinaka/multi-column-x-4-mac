@@ -56,6 +56,9 @@ pub fn is_persistent_compose_label(compose: Option<&ComposeSession>, label: &str
 pub struct AppState {
     pub registry: Mutex<WebviewRegistry>,
     pub compose: Mutex<Option<ComposeSession>>,
+    /// 独立ウィンドウ（ポップアップ / 投稿ウィンドウ）のラベルと data_directory の対応（macOS のみ記録する）。
+    /// アカウント削除時に、そのアカウントのログイン領域を使うウィンドウを閉じる対象を決めるために使う。
+    pub account_window_dirs: Mutex<HashMap<String, String>>,
     /// 投稿ウィンドウのピンの値の写し。保存元はメインウィンドウの設定で、未受信なら None。
     #[cfg(desktop)]
     pub compose_keep_open: Mutex<Option<bool>>,
@@ -77,6 +80,7 @@ impl AppState {
                 entries: HashMap::new(),
             }),
             compose: Mutex::new(None),
+            account_window_dirs: Mutex::new(HashMap::new()),
             #[cfg(desktop)]
             compose_keep_open: Mutex::new(None),
             official_settings_popup_label: Mutex::new(None),

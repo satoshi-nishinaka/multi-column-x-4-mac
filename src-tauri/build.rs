@@ -36,6 +36,7 @@ fn main() {
             "reauth_account_window",
             "delete_account_data",
             "close_window",
+            "close_account_windows",
             "detect_account_user_ids",
             "open_compose_window",
             "get_compose_keep_open",

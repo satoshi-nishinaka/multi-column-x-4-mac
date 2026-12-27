@@ -1,6 +1,7 @@
 //! WebView 関連の Tauri コマンド。
 //! カラム / ポップアップ / コンポーズはサブモジュールに分割し、
 //! lib.rs の generate_handler! からは従来どおり commands::webview::xxx で参照できるよう再エクスポートする。
+pub(crate) mod account_windows;
 #[cfg(not(target_os = "android"))]
 mod builder;
 mod column;

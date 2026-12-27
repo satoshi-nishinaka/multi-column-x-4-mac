@@ -29,6 +29,7 @@
     "allow-reauth-account-window",
     "allow-delete-account-data",
     "allow-close-window",
+    "allow-close-account-windows",
     "allow-detect-account-user-ids",
     "allow-open-compose-window",
     "allow-sync-compose-keep-open",

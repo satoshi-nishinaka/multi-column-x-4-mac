@@ -40,6 +40,7 @@ export const IPC_COMMANDS = {
   REAUTH_ACCOUNT_WINDOW: "reauth_account_window",
   DELETE_ACCOUNT_DATA: "delete_account_data",
   CLOSE_WINDOW: "close_window",
+  CLOSE_ACCOUNT_WINDOWS: "close_account_windows",
   DETECT_ACCOUNT_USER_IDS: "detect_account_user_ids",
 
   // モバイル

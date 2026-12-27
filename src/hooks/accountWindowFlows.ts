@@ -264,12 +264,15 @@ async function applyDesktopReauthResult(
     deleteDataDirectory,
   }: ReauthDeps,
 ): Promise<void> {
-  const closeReauthWindow = () => {
-    invoke(IPC_COMMANDS.CLOSE_WINDOW, { label: windowLabel }).catch(() => {});
+  // 閉じ終えてから削除する（macOS のログイン領域は使用中だと削除できないため）。閉じる失敗は無視する
+  const closeReauthWindow = async () => {
+    await invoke(IPC_COMMANDS.CLOSE_WINDOW, { label: windowLabel }).catch(
+      () => {},
+    );
   };
 
   if (!xUserId) {
-    closeReauthWindow();
+    await closeReauthWindow();
     await deleteDataDirectory(newDataDirectory);
     showReauthNotice(i18n.t("accounts:notice.reauthFailed"));
     return;
@@ -277,13 +280,13 @@ async function applyDesktopReauthResult(
 
   const verdict = evaluateReauthIdentity(account.xUserId, xUserId);
   if (verdict === "mismatch") {
-    closeReauthWindow();
+    await closeReauthWindow();
     await deleteDataDirectory(newDataDirectory);
     showReauthNotice(i18n.t("accounts:notice.reauthMismatch"));
     return;
   }
 
-  closeReauthWindow();
+  await closeReauthWindow();
   updateAccount(account.id, {
     xUserId,
     dataDirectory: newDataDirectory,

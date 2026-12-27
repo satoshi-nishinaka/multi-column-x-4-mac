@@ -243,23 +243,29 @@ pub(crate) fn is_external_column_data_dir(path: &Path, app_data: &Path) -> bool 
 }
 
 /// 削除できたら None、再試行しても消せなければ削除予定に登録すべきパス文字列を返す。
-/// 削除処理 `remove` は注入できる（テストで失敗を再現するため）。
-async fn delete_external_dir_with_retry<F>(
+/// フォルダ削除 `remove` とログイン領域の削除 `remove_login_area` は注入できる（テストで失敗を再現するため）。
+/// `login_area_enabled`（macOS のみ true）のときはフォルダの有無にかかわらず両方を評価する。
+async fn delete_external_dir_with_retry<F, P, PFut>(
     data_dir: &Path,
     attempts: u32,
     interval: std::time::Duration,
+    login_area_enabled: bool,
     remove: F,
+    remove_login_area: P,
 ) -> Option<String>
 where
     F: Fn(&Path) -> std::io::Result<()>,
+    P: Fn() -> PFut,
+    PFut: std::future::Future<Output = Result<(), String>>,
 {
-    let result = crate::commands::account::retry_with_delay(attempts, interval, || async {
-        if data_dir.exists() {
-            remove(data_dir)
-        } else {
-            Ok(())
-        }
-    })
+    let result = crate::commands::account::delete_data_dir_and_login_area(
+        data_dir,
+        attempts,
+        interval,
+        login_area_enabled,
+        remove,
+        remove_login_area,
+    )
     .await;
     match result {
         Ok(()) => None,
@@ -312,7 +318,9 @@ pub async fn delete_external_column_data(
         &data_dir,
         crate::commands::account::DELETE_RETRY_MAX_ATTEMPTS,
         crate::commands::account::DELETE_RETRY_INTERVAL,
+        cfg!(target_os = "macos"),
         |p| std::fs::remove_dir_all(p),
+        || crate::commands::account::remove_login_area_of(&app, &data_dir),
     )
     .await)
 }
@@ -846,9 +854,14 @@ mod tests {
         let dir = tmp.path().join("external_columns").join("column-a");
         std::fs::create_dir_all(dir.join("Default")).unwrap();
         std::fs::write(dir.join("Default").join("Cookies"), b"x").unwrap();
-        let result = delete_external_dir_with_retry(&dir, 5, std::time::Duration::ZERO, |p| {
-            std::fs::remove_dir_all(p)
-        })
+        let result = delete_external_dir_with_retry(
+            &dir,
+            5,
+            std::time::Duration::ZERO,
+            false,
+            |p| std::fs::remove_dir_all(p),
+            || async { Ok(()) },
+        )
         .await;
         assert_eq!(result, None);
         assert!(!dir.exists());
@@ -858,11 +871,54 @@ mod tests {
     async fn 外部カラムのデータフォルダが元から無ければnoneを返す() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("external_columns").join("column-none");
-        let result = delete_external_dir_with_retry(&dir, 5, std::time::Duration::ZERO, |p| {
-            std::fs::remove_dir_all(p)
-        })
+        let result = delete_external_dir_with_retry(
+            &dir,
+            5,
+            std::time::Duration::ZERO,
+            false,
+            |p| std::fs::remove_dir_all(p),
+            || async { Ok(()) },
+        )
         .await;
         assert_eq!(result, None);
+    }
+
+    #[tokio::test]
+    async fn 外部カラムのフォルダが既に無くてもログイン領域は削除され成功になる() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("column-none");
+        let area_calls = std::sync::atomic::AtomicU32::new(0);
+        let result = delete_external_dir_with_retry(
+            &dir,
+            3,
+            std::time::Duration::ZERO,
+            true,
+            |p| std::fs::remove_dir_all(p),
+            || async {
+                area_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert_eq!(result, None);
+        assert_eq!(area_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn 外部カラムのログイン領域の削除に失敗したらフォルダのパスを削除予定として返す() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("column-a");
+        std::fs::create_dir_all(&dir).unwrap();
+        let result = delete_external_dir_with_retry(
+            &dir,
+            2,
+            std::time::Duration::ZERO,
+            true,
+            |p| std::fs::remove_dir_all(p),
+            || async { Err("in use".to_string()) },
+        )
+        .await;
+        assert_eq!(result, Some(dir.to_string_lossy().to_string()));
     }
 
     #[tokio::test]
@@ -876,6 +932,7 @@ mod tests {
             &dir,
             crate::commands::account::DELETE_RETRY_MAX_ATTEMPTS,
             std::time::Duration::ZERO,
+            false,
             |p| {
                 if calls.fetch_add(1, Ordering::SeqCst) < 2 {
                     Err(std::io::Error::other("locked"))
@@ -883,6 +940,7 @@ mod tests {
                     std::fs::remove_dir_all(p)
                 }
             },
+            || async { Ok(()) },
         )
         .await;
         assert_eq!(result, None);
@@ -900,10 +958,12 @@ mod tests {
             &dir,
             crate::commands::account::DELETE_RETRY_MAX_ATTEMPTS,
             std::time::Duration::ZERO,
+            false,
             |_| {
                 calls.fetch_add(1, Ordering::SeqCst);
                 Err(std::io::Error::other("locked"))
             },
+            || async { Ok(()) },
         )
         .await;
         assert_eq!(result, Some(dir.to_string_lossy().to_string()));

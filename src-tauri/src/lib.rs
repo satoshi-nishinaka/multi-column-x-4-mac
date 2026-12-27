@@ -405,6 +405,7 @@ pub fn run() {
             commands::account::reauth_account_window,
             commands::account::delete_account_data,
             commands::account::close_window,
+            commands::webview::account_windows::close_account_windows,
             commands::account::detect_account_user_ids,
             commands::webview::open_compose_window,
             commands::webview::get_compose_keep_open,

@@ -586,6 +586,88 @@ fn is_safe_deletable_data_dir(path: &Path, app_data: &Path) -> bool {
         || crate::commands::webview::is_external_column_data_dir(path, app_data)
 }
 
+/// フォルダ削除とログイン領域の削除を 1 試行ずつ両方行い、両方成功したときだけ成功にする。
+/// フォルダが既に無くてもログイン領域の削除は必ず評価する（片方だけ成功した状態を
+/// 「完了」として削除予定から外すと、残った側が永久に消えないため）。
+/// `login_area_enabled` が false（macOS 以外）のときはフォルダ削除だけを行う。
+/// 両方失敗したときはフォルダ側のエラーを返す。
+pub(crate) async fn delete_data_dir_and_login_area<R, P, PFut>(
+    data_dir: &Path,
+    attempts: u32,
+    interval: std::time::Duration,
+    login_area_enabled: bool,
+    remove_dir: R,
+    remove_login_area: P,
+) -> Result<(), String>
+where
+    R: Fn(&Path) -> std::io::Result<()>,
+    P: Fn() -> PFut,
+    PFut: std::future::Future<Output = Result<(), String>>,
+{
+    retry_with_delay(attempts, interval, || async {
+        let dir_result = if data_dir.exists() {
+            remove_dir(data_dir).map_err(|e| e.to_string())
+        } else {
+            Ok(())
+        };
+        let area_result = if login_area_enabled {
+            remove_login_area().await
+        } else {
+            Ok(())
+        };
+        dir_result.and(area_result)
+    })
+    .await
+}
+
+/// ログイン領域（macOS の WKWebsiteDataStore）を削除する。
+/// 識別子を作れない（data_directory が空）または一覧に存在しない領域は、削除済みとして成功にする。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) async fn remove_login_area_if_exists<F, FFut, R, RFut>(
+    profile_id: Option<[u8; 16]>,
+    fetch_ids: F,
+    remove: R,
+) -> Result<(), String>
+where
+    F: FnOnce() -> FFut,
+    FFut: std::future::Future<Output = Result<Vec<[u8; 16]>, String>>,
+    R: FnOnce([u8; 16]) -> RFut,
+    RFut: std::future::Future<Output = Result<(), String>>,
+{
+    let Some(id) = profile_id else {
+        return Ok(());
+    };
+    if !fetch_ids().await?.contains(&id) {
+        return Ok(());
+    }
+    remove(id).await
+}
+
+// この data_directory のログイン領域を削除する（macOS のみ。それ以外は何もしない）。
+#[cfg(target_os = "macos")]
+pub(crate) use crate::commands::webview::profile_id::remove_login_area_of;
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) async fn remove_login_area_of(_app: &AppHandle, _data_dir: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// データフォルダ（と macOS ではログイン領域）を再試行つきで削除する。
+pub(crate) async fn delete_data_dir_with_login_area(
+    app: &AppHandle,
+    data_dir: &Path,
+) -> Result<(), String> {
+    delete_data_dir_and_login_area(
+        data_dir,
+        DELETE_RETRY_MAX_ATTEMPTS,
+        DELETE_RETRY_INTERVAL,
+        cfg!(target_os = "macos"),
+        |p| std::fs::remove_dir_all(p),
+        || remove_login_area_of(app, data_dir),
+    )
+    .await
+}
+
 #[tauri::command]
 pub async fn delete_account_data(
     caller: tauri::Webview,
@@ -598,14 +680,7 @@ pub async fn delete_account_data(
     if !is_safe_deletable_data_dir(&path, &app_data) {
         return Err("invalid account data directory".to_string());
     }
-    retry_with_delay(DELETE_RETRY_MAX_ATTEMPTS, DELETE_RETRY_INTERVAL, || async {
-        if path.exists() {
-            std::fs::remove_dir_all(&path).map_err(|e| e.to_string())
-        } else {
-            Ok(())
-        }
-    })
-    .await
+    delete_data_dir_with_login_area(&app, &path).await
 }
 
 #[tauri::command]
@@ -836,6 +911,209 @@ mod tests {
             .join("..")
             .join("etc");
         assert!(!is_safe_deletable_data_dir(&traversal, app_data));
+    }
+
+    mod login_area_tests {
+        use super::*;
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        const ZERO: std::time::Duration = std::time::Duration::ZERO;
+
+        #[tokio::test]
+        async fn フォルダが既に無くてもcookieとサイトデータは削除される() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("account-none");
+            let area_calls = AtomicU32::new(0);
+            let result = delete_data_dir_and_login_area(
+                &dir,
+                3,
+                ZERO,
+                true,
+                |p| std::fs::remove_dir_all(p),
+                || async {
+                    area_calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .await;
+            assert_eq!(result, Ok(()));
+            assert_eq!(area_calls.load(Ordering::SeqCst), 1);
+        }
+
+        #[tokio::test]
+        async fn フォルダの削除に成功しログイン領域の削除に失敗したときは失敗として扱う() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("account-a");
+            std::fs::create_dir_all(&dir).unwrap();
+            let result = delete_data_dir_and_login_area(
+                &dir,
+                3,
+                ZERO,
+                true,
+                |p| std::fs::remove_dir_all(p),
+                || async { Err("in use".to_string()) },
+            )
+            .await;
+            assert_eq!(result, Err("in use".to_string()));
+            assert!(!dir.exists());
+        }
+
+        #[tokio::test]
+        async fn ログイン領域の削除に失敗してもフォルダの削除は試みる() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("account-a");
+            std::fs::create_dir_all(&dir).unwrap();
+            let dir_calls = AtomicU32::new(0);
+            let result = delete_data_dir_and_login_area(
+                &dir,
+                1,
+                ZERO,
+                true,
+                |_| {
+                    dir_calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+                || async { Err("in use".to_string()) },
+            )
+            .await;
+            assert!(result.is_err());
+            assert_eq!(dir_calls.load(Ordering::SeqCst), 1);
+        }
+
+        #[tokio::test]
+        async fn フォルダの削除に失敗したときもログイン領域の削除を評価して失敗にする() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("account-a");
+            std::fs::create_dir_all(&dir).unwrap();
+            let area_calls = AtomicU32::new(0);
+            let result = delete_data_dir_and_login_area(
+                &dir,
+                1,
+                ZERO,
+                true,
+                |_| Err(std::io::Error::other("locked")),
+                || async {
+                    area_calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .await;
+            assert_eq!(result, Err("locked".to_string()));
+            assert_eq!(area_calls.load(Ordering::SeqCst), 1);
+        }
+
+        #[tokio::test]
+        async fn ログイン領域の削除は各試行で評価され途中で成功すれば成功になる() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("account-a");
+            std::fs::create_dir_all(&dir).unwrap();
+            let area_calls = AtomicU32::new(0);
+            let result = delete_data_dir_and_login_area(
+                &dir,
+                DELETE_RETRY_MAX_ATTEMPTS,
+                ZERO,
+                true,
+                |p| std::fs::remove_dir_all(p),
+                || async {
+                    if area_calls.fetch_add(1, Ordering::SeqCst) < 2 {
+                        Err("in use".to_string())
+                    } else {
+                        Ok(())
+                    }
+                },
+            )
+            .await;
+            assert_eq!(result, Ok(()));
+            assert_eq!(area_calls.load(Ordering::SeqCst), 3);
+        }
+
+        #[tokio::test]
+        async fn windowsとlinuxではフォルダ削除だけを行いログイン領域は触らない() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("account-a");
+            std::fs::create_dir_all(&dir).unwrap();
+            let area_calls = AtomicU32::new(0);
+            let result = delete_data_dir_and_login_area(
+                &dir,
+                3,
+                ZERO,
+                false,
+                |p| std::fs::remove_dir_all(p),
+                || async {
+                    area_calls.fetch_add(1, Ordering::SeqCst);
+                    Err("must not be called".to_string())
+                },
+            )
+            .await;
+            assert_eq!(result, Ok(()));
+            assert!(!dir.exists());
+            assert_eq!(area_calls.load(Ordering::SeqCst), 0);
+        }
+
+        #[tokio::test]
+        async fn 存在しないcookieとサイトデータの削除は完了とみなす() {
+            let removed = AtomicU32::new(0);
+            let result = remove_login_area_if_exists(
+                Some([1; 16]),
+                || async { Ok(vec![[2; 16]]) },
+                |_| async {
+                    removed.fetch_add(1, Ordering::SeqCst);
+                    Err("not found".to_string())
+                },
+            )
+            .await;
+            assert_eq!(result, Ok(()));
+            assert_eq!(removed.load(Ordering::SeqCst), 0);
+        }
+
+        #[tokio::test]
+        async fn 存在するログイン領域は識別子を指定して削除する() {
+            let removed = std::sync::Mutex::new(Vec::new());
+            let result = remove_login_area_if_exists(
+                Some([1; 16]),
+                || async { Ok(vec![[2; 16], [1; 16]]) },
+                |id| {
+                    removed.lock().unwrap().push(id);
+                    async { Ok(()) }
+                },
+            )
+            .await;
+            assert_eq!(result, Ok(()));
+            assert_eq!(*removed.lock().unwrap(), vec![[1; 16]]);
+        }
+
+        #[tokio::test]
+        async fn ログイン領域の削除に失敗したらエラーを返す() {
+            let result = remove_login_area_if_exists(
+                Some([1; 16]),
+                || async { Ok(vec![[1; 16]]) },
+                |_| async { Err("in use".to_string()) },
+            )
+            .await;
+            assert_eq!(result, Err("in use".to_string()));
+        }
+
+        #[tokio::test]
+        async fn 一覧の取得に失敗したらエラーを返す() {
+            let result = remove_login_area_if_exists(
+                Some([1; 16]),
+                || async { Err("fetch failed".to_string()) },
+                |_| async { Ok(()) },
+            )
+            .await;
+            assert_eq!(result, Err("fetch failed".to_string()));
+        }
+
+        #[tokio::test]
+        async fn 識別子を作れないときは何もせず成功にする() {
+            let result = remove_login_area_if_exists(
+                None,
+                || async { Err("must not be called".to_string()) },
+                |_| async { Err("must not be called".to_string()) },
+            )
+            .await;
+            assert_eq!(result, Ok(()));
+        }
     }
 
     #[tokio::test]

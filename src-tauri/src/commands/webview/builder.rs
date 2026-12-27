@@ -18,6 +18,9 @@ pub(super) fn account_webview_window<'a>(
 ) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     #[cfg(target_os = "macos")]
     let profile = profile_id::profile_id_for_path(&data_dir);
+    // アカウント削除時に閉じる対象を決めるため、ラベルと data_directory を記録する（macOS のみ）。
+    #[cfg(target_os = "macos")]
+    super::account_windows::record_account_window(app, label, &data_dir);
     let builder = tauri::WebviewWindowBuilder::new(app, label, url)
         .initialization_script(init_script)
         .on_new_window(external_link::new_window_handler(app.clone()))
