@@ -76,6 +76,21 @@ fn resolve_url(column: &ColumnData) -> String {
     }
 }
 
+/// 作成したカラムの WebView を registry に登録する（外部サイトカラムは印を付ける）。
+fn register_column(app: &AppHandle, label: String, args: &CreateWebviewArgs) {
+    let state = app.state::<AppState>();
+    let mut registry = state.registry.lock().expect("registry mutex poisoned");
+    registry.register(
+        label.clone(),
+        args.column.id.clone(),
+        args.column.account_id.clone(),
+        args.data_directory.clone(),
+    );
+    if args.column.page_type == "external" {
+        registry.mark_external(&label);
+    }
+}
+
 #[derive(serde::Deserialize)]
 pub struct CreateWebviewArgs {
     pub column: ColumnData,
@@ -447,15 +462,7 @@ pub async fn create_column_webview(
         });
     }
 
-    let state = app.state::<AppState>();
-    let mut registry = state.registry.lock().expect("registry mutex poisoned");
-    registry.register(
-        label,
-        args.column.id.clone(),
-        args.column.account_id.clone(),
-        args.data_directory.clone(),
-    );
-    drop(registry);
+    register_column(&app, label, &args);
 
     // Windows: 拡張機能をこのカラムのプロファイルへ同期する。カラム作成のレスポンスを遅らせないよう
     // 別タスクで実行し、WebView2 側に Add / Remove があったときだけ再読込する。
@@ -519,14 +526,7 @@ pub async fn create_column_webview(
         )?;
     }
 
-    let state = app.state::<AppState>();
-    let mut registry = state.registry.lock().expect("registry mutex poisoned");
-    registry.register(
-        label,
-        args.column.id.clone(),
-        args.column.account_id.clone(),
-        args.data_directory.clone(),
-    );
+    register_column(&app, label, &args);
 
     Ok(())
 }

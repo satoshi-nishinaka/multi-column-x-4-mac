@@ -59,6 +59,9 @@ export const IPC_COMMANDS = {
   // キーボードショートカット
   REPORT_KEYBOARD_SHORTCUT: "report_keyboard_shortcut",
 
+  // macOS のカラムのフォーカス通知（未読バッジを消す）
+  REPORT_COLUMN_FOCUS: "report_column_focus",
+
   // 公式設定配布
   REPORT_OFFICIAL_SETTINGS: "report_official_settings",
 

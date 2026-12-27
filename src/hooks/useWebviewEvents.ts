@@ -36,9 +36,10 @@ export function useWebviewScrollRelay(
 export { useColumnCrashRecovery } from "./useColumnCrashRecovery";
 
 /**
- * カラム WebView がOSフォーカスを得た（Windowsのみ発火）ことを検知して、
- * 対象カラムの未読バッジを自動的にクリアする。
- * Rust が WebView2 の GotFocus イベントから emit する column-webview-focused を listen する。
+ * カラム WebView がフォーカスを得たことを検知して、対象カラムの未読バッジを自動的にクリアする。
+ * Rust が emit する column-webview-focused を listen する。emit 元は OS ごとに異なる
+ * （Windows は WebView2 の GotFocus、Linux は GTK の focus-in、macOS は inject が window の focus で
+ * report_column_focus を呼び、Rust が呼び出し元から引いたカラム ID で emit する）。
  */
 export function useColumnFocusClearsUnread(
   clearUnreadCount: (columnId: string) => void,

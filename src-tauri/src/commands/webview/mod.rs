@@ -393,6 +393,40 @@ pub async fn report_keyboard_shortcut(app: AppHandle, key: String) -> Result<(),
         .map_err(|e| e.to_string())
 }
 
+/// report_column_focus が未読バッジを消す対象のカラム ID を決める（純粋関数）。
+/// 呼び出し元 WebView 自身のラベルだけから引くため、他のカラムを名乗ることはできない。
+/// 対象になるのは、`column-` 接頭辞で registry に登録済みの外部サイトでないカラムだけ
+/// （ポップアップ・投稿ウィンドウ・メイン・未登録・外部サイトカラムは None）。
+fn column_focus_report_target(registry: &WebviewRegistry, caller_label: &str) -> Option<String> {
+    if !caller_label.starts_with(crate::ipc_constants::labels::COLUMN_PREFIX) {
+        return None;
+    }
+    if registry.is_external(caller_label) {
+        return None;
+    }
+    registry.get_column_id(caller_label).map(str::to_string)
+}
+
+/// macOS のカラムの X ページがフォーカスを得たことを受け、そのカラムの未読バッジを消すイベントを emit する。
+/// Windows / Linux は OS のフォーカスイベントから同じイベントを出すため、inject はこれを呼ばない。
+///
+/// セキュリティ（呼び出し元の検証）: column-webview.json は popup- / compose- / main にも適用されるため、
+/// カラム ID を引数で受け取らない。`caller.label()`（実際の送信元）から registry で引き、
+/// column- 接頭辞で登録済みかつ外部サイトでないカラムのときだけ emit する。それ以外は何もしない（Ok）。
+#[tauri::command]
+pub async fn report_column_focus(caller: tauri::Webview, app: AppHandle) -> Result<(), String> {
+    let target = {
+        let state = app.state::<AppState>();
+        let registry = state.registry.lock().expect("registry mutex poisoned");
+        column_focus_report_target(&registry, caller.label())
+    };
+    if let Some(column_id) = target {
+        app.emit(events::COLUMN_WEBVIEW_FOCUSED, column_id)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// モバイルスワイプバーのネイティブオーバーレイ状態（表示/位置/高さ/透過度/テーマ）を更新する。
 /// Android 以外は no-op（デスクトップはネイティブオーバーレイを持たない）。
 /// darkTheme は JS 側 camelCase キーに合わせるため non_snake_case を許容する（全ターゲット共通）。
@@ -529,6 +563,72 @@ mod tests {
             None,
         );
         assert!(payload["accountId"].is_null());
+    }
+
+    fn registry_with_columns() -> WebviewRegistry {
+        let mut registry = WebviewRegistry {
+            entries: HashMap::new(),
+        };
+        registry.register(
+            "column-a".to_string(),
+            "col-a".to_string(),
+            "acc-1".to_string(),
+            "/d/a".to_string(),
+        );
+        registry.register(
+            "column-b".to_string(),
+            "col-b".to_string(),
+            "acc-1".to_string(),
+            "/d/b".to_string(),
+        );
+        registry.register(
+            "column-ext".to_string(),
+            "col-ext".to_string(),
+            String::new(),
+            "/d/ext".to_string(),
+        );
+        registry.mark_external("column-ext");
+        registry
+    }
+
+    #[test]
+    fn フォーカス通知はカラムの呼び出し元自身のカラムidだけを返す() {
+        let registry = registry_with_columns();
+        assert_eq!(
+            column_focus_report_target(&registry, "column-a"),
+            Some("col-a".to_string())
+        );
+        assert_eq!(
+            column_focus_report_target(&registry, "column-b"),
+            Some("col-b".to_string())
+        );
+    }
+
+    #[test]
+    fn フォーカス通知はポップアップと投稿ウィンドウとメインでは対象なしになる() {
+        let mut registry = registry_with_columns();
+        // 万一 registry に載っていても、column- 接頭辞でなければ対象にしない
+        registry.register(
+            "popup-1".to_string(),
+            "col-a".to_string(),
+            "acc-1".to_string(),
+            "/d/a".to_string(),
+        );
+        for label in ["popup-1", "compose-1", "main", "add-account-1"] {
+            assert_eq!(column_focus_report_target(&registry, label), None);
+        }
+    }
+
+    #[test]
+    fn フォーカス通知は未登録のカラムラベルでは対象なしになる() {
+        let registry = registry_with_columns();
+        assert_eq!(column_focus_report_target(&registry, "column-zzz"), None);
+    }
+
+    #[test]
+    fn フォーカス通知は外部サイトカラムでは対象なしになる() {
+        let registry = registry_with_columns();
+        assert_eq!(column_focus_report_target(&registry, "column-ext"), None);
     }
 
     fn new_registry_for_resolve_test() -> WebviewRegistry {
@@ -1001,7 +1101,7 @@ mod tests {
             .expect("reconcile_webview の呼び出しが無い");
         let before = &desktop_fn[..sync_start];
         let register = before
-            .rfind("registry.register(")
+            .rfind("register_column(")
             .expect("レジストリ登録が無い");
         let guard = before
             .rfind("#[cfg(windows)]")

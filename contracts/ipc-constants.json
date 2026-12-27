@@ -31,6 +31,7 @@
     "is_webview_profile_supported",
     "report_new_posts_count",
     "report_keyboard_shortcut",
+    "report_column_focus",
     "download_video",
     "can_show_video_notifications",
     "open_notification_settings",

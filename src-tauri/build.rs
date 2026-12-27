@@ -26,6 +26,7 @@ fn main() {
             "report_api_rate_limit",
             "report_timeline_response",
             "report_keyboard_shortcut",
+            "report_column_focus",
             "get_mobile_insets",
             "set_column_cookies",
             "is_webview_profile_supported",

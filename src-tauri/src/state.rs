@@ -7,11 +7,12 @@ pub struct WebviewRegistry {
 }
 
 pub struct WebviewEntry {
-    #[allow(dead_code)]
     pub column_id: String,
     #[allow(dead_code)]
     pub account_id: String,
     pub data_directory: String,
+    /// 外部サイトカラム（アカウント非依存の任意URL）か。register 直後は false。
+    pub external: bool,
 }
 
 /// 常駐コンポーズ WebView の状態（デスクトップ / Android 共通）。
@@ -106,8 +107,24 @@ impl WebviewRegistry {
                 column_id,
                 account_id,
                 data_directory,
+                external: false,
             },
         );
+    }
+
+    /// 登録済みの label を外部サイトカラムとして印を付ける。未登録なら何もしない。
+    pub fn mark_external(&mut self, label: &str) {
+        if let Some(entry) = self.entries.get_mut(label) {
+            entry.external = true;
+        }
+    }
+
+    pub fn is_external(&self, label: &str) -> bool {
+        self.entries.get(label).is_some_and(|e| e.external)
+    }
+
+    pub fn get_column_id(&self, label: &str) -> Option<&str> {
+        self.entries.get(label).map(|e| e.column_id.as_str())
     }
 
     pub fn unregister(&mut self, label: &str) {
@@ -191,6 +208,40 @@ mod tests {
         let registry = new_registry();
         assert_eq!(registry.get_account_id("unknown"), None);
         assert_eq!(registry.get_data_directory("unknown"), None);
+    }
+
+    #[test]
+    fn 外部サイトの印を付けたlabelだけis_externalがtrueになる() {
+        let mut registry = new_registry();
+        registry.register(
+            "column-a".to_string(),
+            "a".to_string(),
+            "acc".to_string(),
+            "/d".to_string(),
+        );
+        registry.register(
+            "column-b".to_string(),
+            "b".to_string(),
+            String::new(),
+            "/e".to_string(),
+        );
+        registry.mark_external("column-b");
+        assert!(!registry.is_external("column-a"));
+        assert!(registry.is_external("column-b"));
+        assert!(!registry.is_external("unknown"));
+    }
+
+    #[test]
+    fn 登録されたlabelからカラムidを引ける() {
+        let mut registry = new_registry();
+        registry.register(
+            "column-a".to_string(),
+            "a".to_string(),
+            "acc".to_string(),
+            "/d".to_string(),
+        );
+        assert_eq!(registry.get_column_id("column-a"), Some("a"));
+        assert_eq!(registry.get_column_id("unknown"), None);
     }
 
     #[test]

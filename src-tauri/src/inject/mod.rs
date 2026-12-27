@@ -220,6 +220,8 @@ fn script_parts(params: &InitScriptParams) -> Vec<Cow<'static, str>> {
     let context_menu = include_if(!params.is_mobile, include_str!("context_menu.js"));
     let scroll_event = include_if(!params.is_mobile, include_str!("scroll_event.js"));
     let keyboard_shortcut = include_if(!params.is_mobile, include_str!("keyboard_shortcut.js"));
+    // macOS のときだけ入れる（Windows / Linux は OS のフォーカスイベントで通知するため二重にしない）
+    let column_focus = include_if(params.is_mac, include_str!("column_focus.js"));
     let video_control = include_str!("video_control.js");
     let sidebar_hide = include_str!("sidebar_hide.js");
     let mobile_area_hide = include_if(params.is_mobile, include_str!("mobile_area_hide.js"));
@@ -264,6 +266,7 @@ fn script_parts(params: &InitScriptParams) -> Vec<Cow<'static, str>> {
         Cow::Borrowed(context_menu),
         Cow::Borrowed(scroll_event),
         Cow::Borrowed(keyboard_shortcut),
+        Cow::Borrowed(column_focus),
         Cow::Borrowed(sidebar_hide),
         Cow::Borrowed(mobile_area_hide),
         Cow::Borrowed(notification_header_hide),
@@ -1337,6 +1340,31 @@ mod tests {
             .find(include_str!("keyboard_shortcut.js"))
             .expect("keyboard shortcut not found");
         assert!(mac_pos < shortcut_pos);
+    }
+
+    #[test]
+    fn macosのカラムの注入スクリプトにはフォーカス通知が含まれる() {
+        let mut params = default_params();
+        params.is_mac = true;
+        let script = build_init_script(&params);
+        assert!(script.contains("report_column_focus"));
+        let mac_pos = script.find("window.__mcxIsMac = true;").unwrap();
+        let focus_pos = script.find("report_column_focus").unwrap();
+        assert!(mac_pos < focus_pos);
+    }
+
+    #[test]
+    fn macos以外のカラムの注入スクリプトにはフォーカス通知が含まれない() {
+        let script = build_init_script(&default_params());
+        assert!(!script.contains("report_column_focus"));
+    }
+
+    #[test]
+    fn minimal_injectionのときはフォーカス通知も含まれない() {
+        let mut params = default_params();
+        params.minimal_injection = true;
+        params.is_mac = true;
+        assert!(!build_init_script(&params).contains("report_column_focus"));
     }
 
     #[test]

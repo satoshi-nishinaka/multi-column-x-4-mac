@@ -167,7 +167,7 @@ mod tests {
     fn x上のページ向けcapabilityにはinjectが使うコマンドだけが許可されている() {
         // src-tauri/src/inject/_src/ 配下で invoke() されているコマンドのみを列挙する。
         // （context_menu.ts / image_popup.ts / popup_toolbar.ts / video_long_press_menu.ts /
-        //   scroll_event.ts / auto_reload.ts / keyboard_shortcut.ts / api_rate_limit_monitor.ts /
+        //   scroll_event.ts / auto_reload.ts / keyboard_shortcut.ts / column_focus.ts / api_rate_limit_monitor.ts /
         //   media_preview_desktop.ts / compose_window.ts を grep して確認済み）
         let expected_commands = [
             "open_popup_window",
@@ -182,6 +182,7 @@ mod tests {
             "report_api_rate_limit",
             "report_timeline_response",
             "report_keyboard_shortcut",
+            "report_column_focus",
             "download_video",
             "show_media_preview",
             "close_media_preview",

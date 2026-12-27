@@ -27,6 +27,7 @@ const plainEntries = [
   "hide_ad",
   "hide_grok_button",
   "keyboard_shortcut",
+  "column_focus",
   "ng_word",
   "blur_image",
   "sidebar_hide",
