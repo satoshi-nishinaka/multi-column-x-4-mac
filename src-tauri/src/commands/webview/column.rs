@@ -399,6 +399,8 @@ pub async fn create_column_webview(
     }
 
     #[cfg(not(target_os = "linux"))]
+    // 後続のフォーカス検知は Windows のみなので、それ以外の OS では未使用になる
+    #[cfg_attr(not(windows), allow(unused_variables))]
     let child_webview = {
         let builder = account_child_webview(
             &app,
