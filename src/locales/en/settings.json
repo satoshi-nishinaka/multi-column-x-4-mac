@@ -297,7 +297,8 @@
       "checking": "Checking...",
       "check": "Check for updates",
       "upToDate": "You're on the latest version",
-      "checkFailed": "Failed to check for updates"
+      "checkFailed": "Failed to check for updates",
+      "macNoAutoUpdate": "The macOS version does not support automatic updates. Rebuild from source to update."
     },
     "guide": {
       "title": "Help",

@@ -4293,6 +4293,32 @@ describe("AppSettingsPanel 更新確認の結果表示", () => {
   });
 });
 
+describe("AppSettingsPanel macOS の更新欄", () => {
+  it("macOS では設定画面の更新欄に再ビルドの案内を表示する", () => {
+    render(<AppSettingsPanel {...defaultProps} isMac />);
+    openCategory("このアプリについて");
+    expect(
+      screen.getByText(/自動更新に対応していません.*再ビルド/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "更新を確認" }),
+    ).not.toBeInTheDocument();
+    // リリースページへのリンクは残す
+    expect(
+      screen.getByRole("link", { name: /リリースページを開く/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("macOS 以外では更新を確認するボタンが表示され案内は出ない", () => {
+    render(<AppSettingsPanel {...defaultProps} />);
+    openCategory("このアプリについて");
+    expect(
+      screen.getByRole("button", { name: "更新を確認" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/自動更新に対応していません/)).toBeNull();
+  });
+});
+
 describe("AppSettingsPanel 未適用の変更があるときの確認メッセージ", () => {
   /** 「表示」カテゴリでテーマをライトに変更する（未適用の変更を作る） */
   const changeThemeToLight = () => {

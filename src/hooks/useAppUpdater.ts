@@ -36,8 +36,15 @@ function writeRecord(key: string, value: string): void {
   } catch {}
 }
 
-export function useAppUpdater(isMobile: boolean, ready: boolean = true) {
-  const updater = useMemo(() => createUpdater(isMobile), [isMobile]);
+export function useAppUpdater(
+  isMobile: boolean,
+  ready: boolean = true,
+  isMac: boolean = false,
+) {
+  const updater = useMemo(
+    () => createUpdater(isMobile, isMac),
+    [isMobile, isMac],
+  );
   const [available, setAvailable] = useState<AppUpdate | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);

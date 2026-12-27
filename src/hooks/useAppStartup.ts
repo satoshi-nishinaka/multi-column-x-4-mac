@@ -10,6 +10,7 @@ import type {
 import { useAppBootstrap } from "@/hooks/useAppBootstrap";
 import { useAppUpdater } from "@/hooks/useAppUpdater";
 import { useH264Setup } from "@/hooks/useH264Setup";
+import { useIsMac } from "@/hooks/useIsMac";
 import { usePendingDataDirectoryCleanup } from "@/hooks/usePendingDataDirectoryCleanup";
 import { usePlatformAttribute } from "@/hooks/usePlatformAttribute";
 import { useStartupHardwareVideoDecode } from "@/hooks/useStartupHardwareVideoDecode";
@@ -83,7 +84,8 @@ export function useAppStartup({
   // 完了を待つとカラム数に比例して表示が遅れる。復元の途中でダイアログが開いても、カラムの作成側が
   // ダイアログ表示中は画面外に作る（作成中に開いた場合は作成後に退避し直す）ため、裏に隠れない。
   const startupDialogsReady = isLoaded;
-  const updater = useAppUpdater(isMobile, startupDialogsReady);
+  const isMac = useIsMac(isMobile);
+  const updater = useAppUpdater(isMobile, startupDialogsReady, isMac);
   const whatsNew = useWhatsNew(startupDialogsReady);
   const handleOpenReleasePage = useCallback(() => {
     openReleasePage().catch(logError("App:openReleasePage"));
@@ -106,6 +108,7 @@ export function useAppStartup({
     handleOpenReleasePage,
     h264Setup,
     isLinux,
+    isMac,
     startupHardwareVideoDecodeEnabled,
   };
 }

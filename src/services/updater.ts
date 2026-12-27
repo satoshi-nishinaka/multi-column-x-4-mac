@@ -105,11 +105,23 @@ function createMobileUpdater(): Updater {
   };
 }
 
-export function createUpdater(isMobile: boolean): Updater {
+// macOS: 自動更新に対応しない（本家の配布物に macOS 向けが無く、本家の署名鍵で上書きされる事故も防ぐ）。
+// 何も確認せず、通信もしない。install は呼ばれない（check が常に null のため）。
+function createMacUpdater(): Updater {
+  return {
+    async check() {
+      return null;
+    },
+    async install() {},
+  };
+}
+
+export function createUpdater(isMobile: boolean, isMac = false): Updater {
   // 更新試験ビルド専用。未設定なら分岐ごとビルド時に除去される。
   if (import.meta.env.VITE_UPDATER_MOCK) {
     const kind = parseMockUpdaterKind(import.meta.env.VITE_UPDATER_MOCK);
     if (kind) return createMockUpdater(kind);
   }
+  if (isMac) return createMacUpdater();
   return isMobile ? createMobileUpdater() : createDesktopUpdater();
 }

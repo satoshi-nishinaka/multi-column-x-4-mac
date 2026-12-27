@@ -114,6 +114,8 @@ interface AppSettingsPanelProps {
   onRetryDataDirectoryDeletion: () => Promise<{ remaining: number }>;
   /** Linux デスクトップか（動画再生設定セクションの表示条件） */
   isLinux?: boolean;
+  /** macOS デスクトップか（更新欄に再ビルドの案内を出す） */
+  isMac?: boolean;
   /** アプリ起動時に読み込んだハードウェアデコード設定。未指定なら settings の値を使う */
   startupHardwareVideoDecodeEnabled?: boolean;
   /** H.264 有効化の状態と操作（AppImage のときのみ表示に使われる） */
@@ -333,6 +335,7 @@ function renderCategory(
             updateChecking={ctx.updateChecking}
             updateManualResult={ctx.updateManualResult}
             onCheckUpdate={ctx.onCheckUpdate}
+            isMac={ctx.isMac}
           />
           <UserGuideSection />
         </>

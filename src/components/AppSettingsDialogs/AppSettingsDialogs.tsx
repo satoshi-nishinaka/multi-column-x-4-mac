@@ -33,6 +33,7 @@ interface AppSettingsDialogsProps {
     | "appVersion"
     | "updater"
     | "isLinux"
+    | "isMac"
     | "startupHardwareVideoDecodeEnabled"
     | "h264Setup"
   >;
@@ -105,6 +106,7 @@ const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
         accountsApi.retryPendingDataDirectoryDeletions
       }
       isLinux={startup.isLinux}
+      isMac={startup.isMac}
       startupHardwareVideoDecodeEnabled={
         startup.startupHardwareVideoDecodeEnabled ?? undefined
       }

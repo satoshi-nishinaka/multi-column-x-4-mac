@@ -13,6 +13,21 @@ describe("useAppUpdater", () => {
     vi.clearAllMocks();
   });
 
+  it("macOS かどうかを updater の生成に渡し、変わると作り直す", () => {
+    vi.mocked(createUpdater).mockReturnValue({
+      check: vi.fn().mockResolvedValue(null),
+      install: vi.fn(),
+    });
+    const { rerender } = renderHook(
+      ({ isMac }: { isMac: boolean }) => useAppUpdater(false, true, isMac),
+      { initialProps: { isMac: false } },
+    );
+    expect(createUpdater).toHaveBeenLastCalledWith(false, false);
+    rerender({ isMac: true });
+    expect(createUpdater).toHaveBeenLastCalledWith(false, true);
+    expect(createUpdater).toHaveBeenCalledTimes(2);
+  });
+
   it("起動時に更新があればavailableに反映する", async () => {
     vi.mocked(createUpdater).mockReturnValue({
       check: vi.fn().mockResolvedValue({ version: "1.2.0" }),
