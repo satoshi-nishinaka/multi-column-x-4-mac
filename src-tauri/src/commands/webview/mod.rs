@@ -10,6 +10,7 @@ pub(crate) mod external_link;
 mod popup;
 #[cfg(desktop)]
 pub(crate) mod popup_bounds;
+pub(crate) mod profile_id;
 
 pub use column::*;
 pub use compose::*;
