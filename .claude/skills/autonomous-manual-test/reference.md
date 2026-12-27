@@ -120,6 +120,25 @@ node scripts/open.cjs media link compose --account=account-<uuid> --id=<accountI
 - `linux-procs.sh maps <新pid> <旧マウント名>` が `一致=0` になることで「旧マウントを参照しない」を示す。旧マウント名は再起動前に `linux-procs.sh mounts` で控える
 - L-12: `linux-procs.sh tree <pid>` で `WebKitWebProcess` を選び `linux-procs.sh kill <pid> <WebProcess の pid>` で落とすと、数秒以内に WebProcess の数が元に戻り、`wk.cjs targets` のターゲット数も保たれた（どのカラムが復旧したかの突き合わせは未確認）
 
+## macOS スクリプト（`scripts/`）
+
+`bash <script> ...` で実行する（実行権限付き、LF）。依存は macOS 標準の `osascript` / `screencapture` / `sips` と、`mac-appdata.sh diff` 用の Node 22+ のみ。窓の操作は System Events を使うので、実行元のターミナルにアクセシビリティ、`screencapture` に画面収録の許可が要る。
+
+| スクリプト         | 用途                                                                                                                                                                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mac-launch.sh`    | `<MultiColumnX.app またはバイナリ> [--pid-file f] [--log f]`。`.app` なら `Contents/MacOS/multicolumnx` を直接実行し、`PID=<n>` を出す。`multicolumnx` が起動中なら拒否。30 秒生存を確認する                                                                                                  |
+| `mac-window.sh`    | `info`（主窓の名前・座標・サイズ・窓数）/ `bounds`（`x,y,w,h`）/ `front` / `move <x> <y>` / `resize <w> <h>`。`MCX_PID`（既定は `pgrep -x multicolumnx`）の窓。論理ポイント単位                                                                                                               |
+| `mac-shot.sh`      | `<out.png> [--root]`。既定は `mac-window.sh bounds` の範囲を `screencapture -R` で切り出す。`--root` は全画面。カラムは子 WebView で主窓内に写る（重なる他の窓も写る）                                                                                                                        |
+| `mac-closewait.sh` | `<pid> [timeout] [--quit]`。主窓の閉じるボタンを押す（`--quit` は bundle id への quit 要求）→ プロセス消滅を待ち、経過秒と残存を出す（強制終了はしない）                                                                                                                                      |
+| `mac-appdata.sh`   | `path`（場所と settings.json の有無。副作用なし）/ `backup <dir>` / `diff <dir> [--ignore-window-bounds]` / `restore-settings <dir>` / `restore-all <dir>`。データは `~/Library/Application Support/com.natsuyasai.multicolumnx`（`MCX_DATA_DIR` で変更可）。起動中は backup / restore を拒否 |
+| `json-diff.cjs`    | Windows / Linux と共通                                                                                                                                                                                                                                                                        |
+
+### Web インスペクタ（DOM の確認）
+
+- WKWebView に CDP は無い。Safari の Web インスペクタを使う。Safari の設定 → 詳細 →「Web 開発者向け機能を表示」を ON にし、「開発」メニュー → このMacの名前 → アプリの WebView を選ぶ。
+- アプリ側の条件（コードで確認）: `src-tauri/Cargo.toml` で tauri の `devtools` feature が有効で、WebView の `devtools` は既定 true（tauri-runtime-wry 2.13.0 が `unwrap_or(true)`）。wry 0.58.2 は `devtools` が有効なとき WKWebView の `setInspectable(true)`（macOS 13.3 以降）を呼ぶ（`devtools` feature か debug ビルドのとき）。そのため **リリースビルドでも検査できるはず**だが、**Safari の「開発」メニューに実際に出るかは実機で未確認**。
+- インスペクタは GUI で、スクリプトから DOM を読み書きする手段は確認できていない。`wk.cjs` が使う WebKitGTK のリモートインスペクタ（`WEBKIT_INSPECTOR_HTTP_SERVER`）は macOS の WKWebView に無い。
+
 ## Android スクリプト（`scripts/android-device.sh`）
 
 `ANDROID_SERIAL=emulator-5554 bash android-device.sh <コマンド>`。コマンド一覧はスクリプト先頭のコメントを参照（`state-save` / `state-restore` / `shot` / `find` / `tap-text` / `font-scale` / `night` / `rotate` / `net` / `install` / `start` / `stop` など）。
@@ -148,6 +167,13 @@ node scripts/open.cjs media link compose --account=account-<uuid> --id=<accountI
 - **`win-appdata.ps1 backup` は 2 分以上かかることがある**（EBWebView が大きい）。タイムアウトを長め（10 分）にするか、バックグラウンドで実行して完了通知を待つ
 - **Git Bash で `git show <branch>:<path>` を使うときは `MSYS_NO_PATHCONV=1` が必要**（`:` 付きのパスが Windows パスに変換されて失敗する）。例: `MSYS_NO_PATHCONV=1 git show docs/xxx:.claude/skills/autonomous-manual-test/scripts/cdp.cjs`
 - **スキルが未マージのブランチにある場合**（試験対象ブランチに `.claude/skills/autonomous-manual-test/` が無い）: `git show <スキルのブランチ>:<パス>` で読み出し、スクラッチへ書き出して使う。`.ps1` は **UTF-8 BOM が 1 つだけ**付いている必要がある（BOM なしだと Windows PowerShell 5.1 が日本語を文字化けさせ、BOM が二重だと先頭が `?<#` と解釈されて構文エラーになる）。**`git show` の出力には元の BOM が既に含まれる**ので、そのまま保存し、BOM を追加しない。保存後に先頭 3 バイトが `EF BB BF` の 1 つだけか確認する: `node -e "const b=require('fs').readFileSync(process.argv[1]);console.log(b.subarray(0,6).toString('hex'))" <ps1>`（`efbbbf3c23` で始まれば 1 つ。`efbbbfefbbbf` なら二重）
+
+### macOS
+
+- `mac-appdata.sh` の退避に**ログイン領域は含まれない**。アカウント削除・再認証を試すと領域が消え、退避から戻しても実アカウントのログインは戻らない。
+- アクセシビリティ・画面収録が未許可だと、`osascript` が「アシスティブアクセスは許可されていません」で失敗し、`screencapture` は壁紙だけを撮ることがある。
+- `mac-launch.sh` はバイナリを直接実行する。.app のダブルクリック（LaunchServices）起動と違い、通知の権限・Dock の挙動が変わる可能性がある（実機未確認）。通知の項目は `open` で .app を起動して試す。
+- 座標は論理ポイント。Retina では `screencapture` の PNG は 2 倍の画素数になる。
 
 ### Linux
 
